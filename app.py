@@ -31,7 +31,7 @@ VOTES_PER_STUDENT = int(os.environ.get("VOTES_PER_STUDENT", "8"))
 MAX_TITLE_WORDS = 20
 MAX_CAPTION_WORDS = 30
 MAX_INTRO_WORDS = 120
-MAX_UPLOAD_MB = 300
+MAX_UPLOAD_MB = 95  # Cloudflare's free tunnel accepts at most 100 MB per request
 
 COURSES = {
     "414": {"code": "ECE 414", "name": "Intro to Reinforcement Learning", "level": "Undergraduate"},
@@ -642,6 +642,23 @@ def admin_export():
         w.writerow(list(r))
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=rl_showcase_results.csv"})
+
+
+@app.route("/admin/qr")
+@admin_required
+def admin_qr():
+    """Big QR code of the public student link, to put on the projector."""
+    path = os.path.join(DATA_DIR, "public_url.txt")
+    url = open(path).read().strip() if os.path.exists(path) else request.host_url.rstrip("/")
+    svg = ""
+    try:
+        import qrcode
+        import qrcode.image.svg
+        img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, border=2)
+        svg = img.to_string(encoding="unicode")
+    except ImportError:
+        pass
+    return render_template("qr.html", url=url, svg=svg)
 
 
 @app.route("/admin/logout")

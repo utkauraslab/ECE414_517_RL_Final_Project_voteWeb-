@@ -17,6 +17,20 @@ The program prints two addresses: `http://localhost:8000` for this computer and
 All data (the database and uploaded files) lives in `data/`, which is **not** committed to git.
 Back up that folder after class.
 
+## Run for class (public link from this laptop)
+
+Needs [`cloudflared`](https://github.com/cloudflare/cloudflared/releases) (free, no account).
+
+```bash
+./start_class.sh
+```
+
+It starts the site, opens a public `https://….trycloudflare.com` link through Cloudflare,
+keeps the laptop from going to sleep, and prints the student link, admin link, admin password
+and a QR page (`/admin/qr`) to show on the projector. Keep the window open and the laptop plugged in;
+press Ctrl+C to stop. The link changes each time the script is restarted, but the data in `data/` stays.
+Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB limit.
+
 ## How it works
 
 **Students**
@@ -58,8 +72,6 @@ smallest group, with 414 and 517 students mixed evenly.
 
 ## Hosting note
 
-GitHub Pages only serves static files, so it can't store votes or uploads.
-Keep the code on GitHub and run the server on a laptop in class, or on a small
-Python host (Render, Railway, PythonAnywhere, or a lab machine). If the campus Wi-Fi
-blocks traffic between devices, `cloudflared tunnel --url http://localhost:8000`
-gives you a public HTTPS link.
+GitHub Pages only serves static files, so it can't run this site. Use `start_class.sh` on a laptop
+(above), or deploy `app.py` to a Python host (Render, Railway, PythonAnywhere) with a persistent disk
+for `data/`.

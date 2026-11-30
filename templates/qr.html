@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Join the showcase{% endblock %}
+{% block content %}
+<div class="qr-page">
+  <h1>Scan to join &amp; vote</h1>
+  {% if svg %}<div class="qr-box">{{ svg|safe }}</div>{% endif %}
+  <p class="qr-url">{{ url }}</p>
+  <p class="hint">ECE 414 / 517 · RL Final Project Showcase</p>
+  <a class="link-quiet" href="{{ url_for('admin') }}">← Back to admin</a>
+</div>
+{% endblock %}

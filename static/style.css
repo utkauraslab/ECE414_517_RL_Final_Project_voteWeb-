@@ -267,3 +267,10 @@ td select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px sol
 .bar-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .bar { height: 16px; min-width: 2px; background: var(--series); border-radius: 0 4px 4px 0; }
 .bar-val { font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--text); }
+
+/* QR page for the projector */
+.qr-page { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding-top: 8px; }
+.qr-page h1 { font-size: clamp(26px, 4vw, 44px); }
+.qr-box { background: #fff; padding: 16px; border-radius: 18px; width: min(78vw, 62vh); }
+.qr-box svg { width: 100%; height: auto; display: block; }
+.qr-url { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: clamp(15px, 2.2vw, 26px); font-weight: 700; word-break: break-all; margin: 4px 0 0; }
