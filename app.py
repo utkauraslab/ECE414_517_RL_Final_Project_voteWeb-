@@ -61,7 +61,7 @@ def _load_admin_password():
         return f.read().strip()
 
 
-ADMIN_PASSWORD = _load_admin_password()
+ADMIN_PASSWORD = _load_admin_password()  # creates data/admin_password on first start
 
 
 def _load_secret():
@@ -552,7 +552,8 @@ def api_state():
 @app.route("/admin", methods=["GET", "POST"])
 def admin():
     if request.method == "POST" and not is_admin():
-        if secrets.compare_digest(request.form.get("password", ""), ADMIN_PASSWORD):
+        # re-read each time, so editing data/admin_password takes effect without a restart
+        if secrets.compare_digest(request.form.get("password", "").encode(), _load_admin_password().encode()):
             session["admin"] = True
             session.permanent = True
             return redirect(url_for("admin"))
