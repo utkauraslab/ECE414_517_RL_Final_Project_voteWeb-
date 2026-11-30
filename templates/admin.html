@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<div class="admin">
+  <div class="admin-top">
+    <h1>TA admin</h1>
+    <span><a href="{{ url_for('index') }}">View site</a> · <a href="{{ url_for('admin_export') }}">Export CSV</a> · <a href="{{ url_for('admin_logout') }}">Log out</a></span>
+  </div>
+
+  <section class="panel">
+    <h2>Now presenting</h2>
+    <form method="post" action="{{ url_for('admin_state') }}" class="seg">
+      {% for n in range(0, num_groups + 1) %}
+      <button name="current_group" value="{{ n }}" class="{% if state.current_group == n %}on{% endif %}">
+        {{ 'None' if n == 0 else 'Group ' ~ n }}</button>
+      {% endfor %}
+    </form>
+    <h2>Voting</h2>
+    <form method="post" action="{{ url_for('admin_state') }}" class="seg">
+      <button name="voting_open" value="1" class="{% if state.voting_open %}on{% endif %}">Open</button>
+      <button name="voting_open" value="0" class="{% if not state.voting_open %}on{% endif %}">Closed</button>
+    </form>
+    <h2>Final results for students</h2>
+    <form method="post" action="{{ url_for('admin_state') }}" class="seg">
+      <button name="results_public" value="0" class="{% if not state.results_public %}on{% endif %}">Hidden</button>
+      <button name="results_public" value="1" class="{% if state.results_public %}on{% endif %}"
+              {% if not state.results_public %}data-confirm="Show the final results (with chart) to all students? This also closes voting."{% endif %}>Show results</button>
+    </form>
+    <p class="hint">
+      {{ roster|length }} registered · {{ done }} used all {{ votes_total }} votes · {{ started }} partly voted ·
+      {{ roster|length - done - started }} not started · <a href="{{ url_for('results') }}">Preview results page</a>
+    </p>
+  </section>
+
+  <section class="panel">
+    <h2>Results</h2>
+    <div class="results">
+      {% for code, c in courses.items() %}
+      <div>
+        <h3>{{ c.code }} <small>{{ c.level }}</small></h3>
+        <table>
+          <tr><th>Rank</th><th>#</th><th>Name</th><th>Project</th><th>Votes</th></tr>
+          {% set rows = results|selectattr('course', 'equalto', code)|list %}
+          {% for r in rows %}
+          <tr><td>{{ loop.index }}</td><td>{{ r.id|num }}</td><td>{{ r.name }}</td>
+            <td><a href="{{ url_for('project', sid=r.id) }}">{{ r.title }}</a></td><td><b>{{ r.votes }}</b></td></tr>
+          {% else %}
+          <tr><td colspan="5" class="empty">No students yet.</td></tr>
+          {% endfor %}
+        </table>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel" id="groups">
+    <h2>Groups</h2>
+    <table class="narrow">
+      <tr><th>Group</th><th>Total</th><th>414</th><th>517</th></tr>
+      {% for n, c in counts.items() %}
+      <tr><td>Group {{ n }}</td><td><b>{{ c.total }}</b></td><td>{{ c['414'] }}</td><td>{{ c['517'] }}</td></tr>
+      {% endfor %}
+    </table>
+    <form method="post" action="{{ url_for('admin_rebalance') }}"
+          data-confirm="Move students so all groups differ by at most 1? Randomly-assigned students move first.">
+      <button class="btn ghost" type="submit">Rebalance groups</button>
+    </form>
+  </section>
+
+  <section class="panel" id="roster">
+    <h2>Students</h2>
+    <div class="scroll-x">
+    <table>
+      <tr><th>#</th><th>Name</th><th>Email</th><th>Course</th><th>Group</th><th>Pref</th><th>Key</th><th>Votes used</th><th></th></tr>
+      {% for r in roster %}
+      <tr>
+        <td>{{ r.id|num }}</td>
+        <td><a href="{{ url_for('project', sid=r.id) }}">{{ r.name }}</a></td>
+        <td>{{ r.email }}</td>
+        <td>{{ r.course }}</td>
+        <td>
+          <form method="post" action="{{ url_for('admin_move') }}">
+            <input type="hidden" name="sid" value="{{ r.id }}">
+            <select name="group_no" onchange="this.form.submit()">
+              {% for n in range(1, num_groups + 1) %}<option value="{{ n }}" {% if r.group_no == n %}selected{% endif %}>{{ n }}</option>{% endfor %}
+            </select>
+          </form>
+        </td>
+        <td>{{ r.group_pref or 'rand' }}</td>
+        <td><code>{{ r.login_key }}</code></td>
+        <td class="{{ 'ok-text' if r.used >= votes_total else ('warn-text' if r.used else 'muted-text') }}">{{ r.used }}/{{ votes_total }}</td>
+        <td>
+          <form method="post" action="{{ url_for('admin_delete') }}" data-confirm="Delete {{ r.id|num }} {{ r.name }} and their files? This cannot be undone.">
+            <input type="hidden" name="sid" value="{{ r.id }}">
+            <button class="x" type="submit" title="Delete">✕</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

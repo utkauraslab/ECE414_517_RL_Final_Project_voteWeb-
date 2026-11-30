@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block content %}
+<div id="state" data-group="{{ state.current_group }}" data-open="{{ 1 if state.voting_open else 0 }}"
+     data-results="{{ 1 if state.results_public else 0 }}" data-url="{{ url_for('api_state') }}"></div>
+
+{% if state.results_public %}
+  <a class="banner results" href="{{ url_for('results') }}"><span aria-hidden="true">🏆</span> Final results are out. <b>See the results →</b></a>
+{% endif %}
+
+{% if state.current_group %}
+  <div class="banner live"><span class="dot"></span>Now presenting: <b>Group {{ state.current_group }}</b></div>
+{% endif %}
+{% if not state.voting_open %}
+  <div class="banner closed">Voting is closed.</div>
+{% endif %}
+
+{% if me and state.voting_open %}
+  {% set used = my_votes|length %}
+  {% if used >= votes_total %}
+  <div class="reminder done">
+    <b>All {{ votes_total }} votes used ✓ Thank you!</b>
+    <span>Your votes are recorded. Results will be shown after voting ends.</span>
+  </div>
+  {% else %}
+  <div class="reminder">
+    <b>You have {{ votes_total }} votes. Please use all {{ votes_total }}.</b>
+    <span>Give one vote each to {{ votes_total }} different projects (your own counts too).
+      Open a project and tap <b>Vote</b> at the bottom. Votes are final, so choose carefully.
+      <b>{{ votes_total - used }} left.</b></span>
+  </div>
+  {% endif %}
+{% endif %}
+
+<div class="search">
+  <input id="q" type="search" placeholder="Search # or name…" autocomplete="off" enterkeyhint="search">
+  {% if me %}
+  <span class="meter{% if my_votes|length >= votes_total %} full{% endif %}" title="Votes used">
+    {% for i in range(votes_total) %}<i class="{{ 'on' if i < my_votes|length }}"></i>{% endfor %}
+    <b>{{ my_votes|length }}/{{ votes_total }}</b>
+  </span>
+  {% endif %}
+</div>
+
+{% for grp in groups %}
+<section class="group{% if grp.live %} is-live{% endif %}">
+  <h2>Group {{ grp.no }}
+    {% if grp.live %}<span class="tag-live">presenting now</span>{% endif %}
+    <span class="count">{{ grp['items']|length }}</span>
+  </h2>
+  {% if grp['items'] %}
+  <div class="grid">
+    {% for s in grp['items'] %}
+    <a class="card{% if s.id in my_votes %} voted{% endif %}" id="p{{ s.id }}" href="{{ url_for('project', sid=s.id) }}"
+       data-num="{{ s.id }}" data-text="{{ (s.name ~ ' ' ~ s.title ~ ' ' ~ s.caption)|lower }}">
+      <div class="thumb">
+        <img loading="lazy" src="{{ url_for('uploads', fname=s.cover) }}" alt="">
+        <span class="num">{{ s.id|num }}</span>
+        {% if s.id in my_votes %}<span class="voted-mark">✓ Already voted</span>{% endif %}
+      </div>
+      <div class="meta">
+        <h3>{{ s.title }}</h3>
+        {% if s.caption %}<p class="caption">{{ s.caption }}</p>{% endif %}
+        <p>{{ s.name }} <span class="badge c{{ s.course }}">{{ s.course }}</span></p>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">No projects yet.</p>
+  {% endif %}
+</section>
+{% endfor %}
+<p class="empty" id="noresults" hidden>No project matches that search.</p>
+{% endblock %}

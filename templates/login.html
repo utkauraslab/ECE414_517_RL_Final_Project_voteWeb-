@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="formcard">
+  <h1>Log in</h1>
+  <p class="lead">Use the email you registered with and your 6-letter key (shown on your own project page).</p>
+  <form method="post">
+    <label class="field"><span>Email</span>
+      <input name="email" type="email" required autocomplete="email"></label>
+    <label class="field"><span>Login key</span>
+      <input name="key" required maxlength="8" autocapitalize="characters" autocomplete="off" class="mono"></label>
+    <button class="btn primary" type="submit">Log in</button>
+  </form>
+  <p class="alt">New here? <a href="{{ url_for('register') }}">Register</a></p>
+</div>
+{% endblock %}

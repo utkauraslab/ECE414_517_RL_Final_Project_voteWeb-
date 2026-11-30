@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Register' if mode == 'register' else 'Edit project' }}{% endblock %}
+{% block content %}
+<div class="formcard">
+  {% if mode == 'register' %}
+    <h1>Register your project</h1>
+    <p class="lead">One time only. After this you can browse every project and vote.</p>
+  {% else %}
+    <a class="back" href="{{ url_for('project', sid=s.id) }}">← Back</a>
+    <h1>Edit your project</h1>
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data" data-busy="Uploading… please wait">
+    <label class="field">
+      <span>Name</span>
+      <input name="name" required maxlength="80" value="{{ form.name or '' }}" autocomplete="name">
+    </label>
+
+    {% if mode == 'register' %}
+    <label class="field">
+      <span>Email</span>
+      <input name="email" type="email" required maxlength="120" value="{{ form.email or '' }}" autocomplete="email">
+    </label>
+
+    <fieldset class="field">
+      <legend>Course</legend>
+      <div class="tiles">
+        {% for code, c in courses.items() %}
+        <label class="tile">
+          <input type="radio" name="course" value="{{ code }}" required {% if form.course == code %}checked{% endif %}>
+          <span><b>{{ c.code }}</b><small>{{ c.level }}</small></span>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    {% endif %}
+
+    <label class="field">
+      <span>Project name <em class="hint" data-counter-for="title"></em></span>
+      <input id="title" name="title" required value="{{ form.title or '' }}" data-max-words="{{ max_words }}">
+    </label>
+
+    {% if mode == 'register' %}
+    <label class="field">
+      <span>Presentation group</span>
+      <select name="group_pref">
+        <option value="0">Random (recommended)</option>
+        {% for n in range(1, num_groups + 1) %}
+        <option value="{{ n }}" {% if form.group_pref == n|string %}selected{% endif %}>I prefer Group {{ n }}</option>
+        {% endfor %}
+      </select>
+      <small class="hint">Preferences are kept while that group still has room; groups stay balanced.</small>
+    </label>
+    {% else %}
+    <p class="hint">{{ s.email }} · {{ courses[s.course].code }} · Group {{ s.group_no }} (ask the TA to change these)</p>
+    {% endif %}
+
+    <div class="field">
+      <label class="field-label" for="cover">Cover image {% if mode == 'register' %}<em class="req">required</em>{% endif %}</label>
+      <input id="cover" type="file" name="cover" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" {% if mode == 'register' %}required{% endif %}>
+      {% if mode == 'edit' %}
+      <div class="crop-current" id="cropcurrent">
+        <img src="{{ url_for('uploads', fname=s.cover) }}" alt="Current cover">
+        <span class="hint">Current cover. Choose a new file above to replace it.</span>
+      </div>
+      {% endif %}
+      <div class="cropper" id="cropper" hidden>
+        <div class="crop-frame" id="cropframe">
+          <img id="cropimg" alt="Cover preview" draggable="false">
+          <span class="crop-tip">Drag to move</span>
+        </div>
+        <div class="crop-zoom">
+          <span aria-hidden="true">−</span>
+          <input type="range" id="cropzoom" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
+          <span aria-hidden="true">+</span>
+        </div>
+        <small class="hint ok">This frame is exactly what appears on your card on the main page.</small>
+      </div>
+      <small class="hint">The first impression on the main page. PNG or JPG. After choosing, drag and zoom to crop it.
+        {% if mode == 'edit' %}Leave empty to keep the current one.{% endif %}</small>
+    </div>
+
+    <label class="field">
+      <span>Short comment under the cover <em class="opt">optional</em> <em class="hint" data-counter-for="caption"></em></span>
+      <textarea id="caption" name="caption" rows="2" data-max-words="{{ max_caption }}"
+                placeholder="One or two sentences to catch people's eye">{{ form.caption or '' }}</textarea>
+    </label>
+
+    <label class="field">
+      <span>Project intro <em class="req">required</em> <em class="hint" data-counter-for="intro"></em></span>
+      <textarea id="intro" name="intro" rows="6" required data-max-words="{{ max_intro }}"
+                placeholder="What problem does your agent solve, how did you design it, and what did you find?">{{ form.intro or '' }}</textarea>
+      <small class="hint">Shown at the top of your project page, before the video. Up to {{ max_intro }} words.</small>
+    </label>
+
+    <label class="field">
+      <span>Intro video <em class="opt">optional</em></span>
+      <input id="video" type="file" name="video" accept=".mp4,.webm,.mov,.m4v,video/*" data-max-mb="{{ max_video_mb }}">
+      <small id="videomsg" class="hint">About 1 minute, max {{ max_video_mb }} MB. MP4 works everywhere.</small>
+      {% if mode == 'edit' and s.video %}
+      <label class="check"><input type="checkbox" name="remove_video" value="1"> Remove current video</label>
+      {% endif %}
+    </label>
+
+    <label class="field">
+      <span>Poster <em class="opt">optional</em></span>
+      <input type="file" name="poster" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+      <small class="hint">One file: PDF or PNG.</small>
+      {% if mode == 'edit' and s.poster %}
+      <label class="check"><input type="checkbox" name="remove_poster" value="1"> Remove current poster</label>
+      {% endif %}
+    </label>
+
+    <label class="field">
+      <span>Comment under the poster <em class="opt">optional</em> <em class="hint" data-counter-for="poster_caption"></em></span>
+      <textarea id="poster_caption" name="poster_caption" rows="2" data-max-words="{{ max_caption }}"
+                placeholder="A short note about your poster">{{ form.poster_caption or '' }}</textarea>
+    </label>
+
+    <button class="btn primary" type="submit">{{ 'Register' if mode == 'register' else 'Save' }}</button>
+  </form>
+
+  {% if mode == 'register' %}
+  <p class="alt">Already registered? <a href="{{ url_for('login') }}">Log in</a></p>
+  {% endif %}
+</div>
+{% endblock %}
