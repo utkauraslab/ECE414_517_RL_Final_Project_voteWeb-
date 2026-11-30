@@ -529,18 +529,16 @@ def results():
     rows = con.execute(
         "SELECT s.id, s.name, s.title, s.course, COUNT(v.voter_id) AS votes FROM students s "
         "LEFT JOIN votes v ON v.target_id = s.id GROUP BY s.id ORDER BY votes DESC, s.id").fetchall()
+    # one ranking for everyone (414 and 517 together)
     top = max([r["votes"] for r in rows] + [1])
-    charts = []
-    for code, c in COURSES.items():
-        items, rank, prev = [], 0, None
-        for i, r in enumerate([r for r in rows if r["course"] == code]):
-            if r["votes"] != prev:  # ties share a rank
-                rank, prev = i + 1, r["votes"]
-            items.append({**dict(r), "rank": rank, "pct": 100 * r["votes"] / top})
-        charts.append({"code": code, "course": c, "items": items})
+    items, rank, prev = [], 0, None
+    for i, r in enumerate(rows):
+        if r["votes"] != prev:  # ties share a rank
+            rank, prev = i + 1, r["votes"]
+        items.append({**dict(r), "rank": rank, "pct": 100 * r["votes"] / top})
     voters = con.execute("SELECT COUNT(DISTINCT voter_id) FROM votes").fetchone()[0]
     total = con.execute("SELECT COUNT(*) FROM votes").fetchone()[0]
-    return render_template("results.html", charts=charts, voters=voters, total=total, preview=not st["results_public"])
+    return render_template("results.html", items=items, voters=voters, total=total, preview=not st["results_public"])
 
 
 @app.route("/api/state")
@@ -634,7 +632,7 @@ def admin_export():
         "(SELECT COUNT(*) FROM votes WHERE target_id = s.id) AS votes_received, "
         "(SELECT COUNT(*) FROM votes WHERE voter_id = s.id) AS votes_used, "
         "(SELECT GROUP_CONCAT(target_id, ' ') FROM votes WHERE voter_id = s.id) AS voted_for "
-        "FROM students s ORDER BY s.course, votes_received DESC, s.id").fetchall()
+        "FROM students s ORDER BY votes_received DESC, s.id").fetchall()
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["number", "name", "email", "course", "group", "project",

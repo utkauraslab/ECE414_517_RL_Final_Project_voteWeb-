@@ -12,12 +12,9 @@
   <p class="hint">{{ voters }} students voted · {{ total }} votes in total · each bar is the number of votes a project received</p>
 </div>
 
-<div class="res-grid">
-{% for ch in charts %}
-<section class="res-chart c{{ ch.code }}">
-  <h2>{{ ch.course.code }} <small>{{ ch.course.level }}</small></h2>
-  {% if ch['items'] and ch['items'][0].votes > 0 %}
-  {% set winners = ch['items']|selectattr('rank', 'equalto', 1)|list %}
+<section class="res-chart">
+  {% if items and items[0].votes > 0 %}
+  {% set winners = items|selectattr('rank', 'equalto', 1)|list %}
   {% for w in winners %}
   <a class="winner" href="{{ url_for('project', sid=w.id) }}">
     <span class="trophy" aria-hidden="true">🏆</span>
@@ -26,10 +23,11 @@
   {% endfor %}
   {% endif %}
   <ol class="bars">
-    {% for r in ch['items'] %}
+    {% for r in items %}
     <li title="{{ r.id|num }} {{ r.title }} by {{ r.name }}: {{ r.votes }} vote{{ '' if r.votes == 1 else 's' }}">
       <span class="rank">{% if r.votes and r.rank <= 3 %}{{ ['🥇','🥈','🥉'][r.rank - 1] }}{% else %}{{ r.rank }}{% endif %}</span>
-      <a class="bar-label" href="{{ url_for('project', sid=r.id) }}"><b>{{ r.id|num }}</b> {{ r.title }} <span>{{ r.name }}</span></a>
+      <a class="bar-label" href="{{ url_for('project', sid=r.id) }}"><b>{{ r.id|num }}</b> {{ r.title }} <span>{{ r.name }}</span>
+        <span class="badge c{{ r.course }}">{{ r.course }}</span></a>
       <span class="bar-row">
         <span class="bar" style="width: calc((100% - 40px) * {{ '%.3f' % (r.pct / 100) }})"></span>
         <span class="bar-val">{{ r.votes }}</span>
@@ -40,6 +38,4 @@
     {% endfor %}
   </ol>
 </section>
-{% endfor %}
-</div>
 {% endblock %}

@@ -25,7 +25,17 @@ if ss -ltn 2>/dev/null | grep -q ":$PORT "; then
   echo "Port $PORT is already in use. Is the site already running? (or run: PORT=8090 ./start_class.sh)"; exit 1
 fi
 
-.venv/bin/python app.py --host 127.0.0.1 --port "$PORT" > logs/app.log 2>&1 &
+# the website itself; restarted automatically if it exits (crash, or ./restart_app.sh after a code update)
+(
+  trap 'kill "$(cat logs/app.pid 2>/dev/null)" 2>/dev/null; exit 0' TERM
+  while true; do
+    .venv/bin/python app.py --host 127.0.0.1 --port "$PORT" >> logs/app.log 2>&1 &
+    echo $! > logs/app.pid
+    wait $!
+    echo "[$(date '+%F %T')] website exited, restarting in 2 s" >> logs/app.log
+    sleep 2
+  done
+) &
 APP=$!
 rm -f logs/tunnel.log
 "$CLOUDFLARED" tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" > logs/tunnel.log 2>&1 &
@@ -35,6 +45,9 @@ stop() {
   trap - EXIT INT TERM
   echo; echo "Stopping..."
   kill "$APP" "$TUNNEL" 2>/dev/null
+  sleep 0.5
+  kill "$(cat logs/app.pid 2>/dev/null)" 2>/dev/null
+  rm -f logs/app.pid
   rm -f "$DATA_DIR/public_url.txt"
   rm -f logs/showcase.pid
   echo "Stopped."
@@ -66,12 +79,13 @@ cat <<EOF
    Data (keep it safe): $DATA_DIR
   ------------------------------------------------------------
    Keep this window open and the laptop plugged in and awake.
-   The link changes every time you restart this script.
+   The link changes only if this script is restarted.
+   After a code update run ./restart_app.sh (same link).
    Stop: Ctrl+C here, or run ./stop_class.sh
   ============================================================
 
 EOF
 
-# keep running; report if any part dies
-while kill -0 "$APP" 2>/dev/null && kill -0 "$TUNNEL" 2>/dev/null; do sleep 5 & wait $!; done
-echo "The website or the tunnel stopped unexpectedly. Check logs/app.log and logs/tunnel.log, then run this script again."
+# keep running while the public tunnel is up (the website restarts itself if needed)
+while kill -0 "$TUNNEL" 2>/dev/null; do sleep 5 & wait $!; done
+echo "The Cloudflare tunnel stopped unexpectedly. Check logs/tunnel.log, then run this script again."

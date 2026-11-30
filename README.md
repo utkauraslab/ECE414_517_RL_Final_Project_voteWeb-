@@ -49,8 +49,8 @@ Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB 
 - Now presenting: None / Group 1–4 (students' main page updates within ~15 s).
 - Voting: Open / Closed.
 - Final results for students: Hidden / **Show results**. Showing them also closes voting, and students
-  then see a results page with a bar chart for each course (`/results`; the TA can preview it anytime).
-- Results ranked separately for ECE 414 and ECE 517, with CSV export, plus how many students
+  then see a results page with one bar chart ranking every project (`/results`; the TA can preview it anytime).
+- One combined ranking for ECE 414 and ECE 517 together, with CSV export, plus how many students
   have used all 8 votes, partly voted, or not started.
 - Group sizes, **Rebalance groups**, moving a student to another group, deleting a student,
   and login keys (for students who lost theirs).

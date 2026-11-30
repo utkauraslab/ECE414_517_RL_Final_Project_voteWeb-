@@ -244,11 +244,11 @@ td select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px sol
 /* results */
 .banner.results { background: var(--ok-soft); color: var(--ok); text-decoration: none; }
 .banner.results b { margin-left: auto; }
-.res-head { margin-bottom: 16px; }
+.res-head { max-width: 860px; margin-bottom: 16px; }
 .res-head h1 { font-size: 26px; }
 .res-grid { display: grid; gap: 16px; }
 @media (min-width: 980px) { .res-grid { grid-template-columns: 1fr 1fr; align-items: start; } }
-.res-chart { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+.res-chart { --series: var(--accent); max-width: 860px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
 .res-chart.c414 { --series: var(--c414); }
 .res-chart.c517 { --series: var(--c517); }
 .res-chart h2 { font-size: 19px; margin-bottom: 12px; }
@@ -264,6 +264,7 @@ td select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px sol
 .rank { grid-row: span 2; text-align: center; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .bar-label { color: var(--text); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bar-label span { color: var(--muted); font-size: 13px; }
+.bar-label .badge { font-size: 11px; padding: 0 5px; }
 .bar-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .bar { height: 16px; min-width: 2px; background: var(--series); border-radius: 0 4px 4px 0; }
 .bar-val { font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--text); }

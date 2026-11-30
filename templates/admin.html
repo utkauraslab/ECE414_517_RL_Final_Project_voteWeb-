@@ -34,23 +34,15 @@
 
   <section class="panel">
     <h2>Results</h2>
-    <div class="results">
-      {% for code, c in courses.items() %}
-      <div>
-        <h3>{{ c.code }} <small>{{ c.level }}</small></h3>
-        <table>
-          <tr><th>Rank</th><th>#</th><th>Name</th><th>Project</th><th>Votes</th></tr>
-          {% set rows = results|selectattr('course', 'equalto', code)|list %}
-          {% for r in rows %}
-          <tr><td>{{ loop.index }}</td><td>{{ r.id|num }}</td><td>{{ r.name }}</td>
-            <td><a href="{{ url_for('project', sid=r.id) }}">{{ r.title }}</a></td><td><b>{{ r.votes }}</b></td></tr>
-          {% else %}
-          <tr><td colspan="5" class="empty">No students yet.</td></tr>
-          {% endfor %}
-        </table>
-      </div>
+    <table>
+      <tr><th>Rank</th><th>#</th><th>Name</th><th>Course</th><th>Project</th><th>Votes</th></tr>
+      {% for r in results %}
+      <tr><td>{{ loop.index }}</td><td>{{ r.id|num }}</td><td>{{ r.name }}</td><td>{{ r.course }}</td>
+        <td><a href="{{ url_for('project', sid=r.id) }}">{{ r.title }}</a></td><td><b>{{ r.votes }}</b></td></tr>
+      {% else %}
+      <tr><td colspan="6" class="empty">No students yet.</td></tr>
       {% endfor %}
-    </div>
+    </table>
   </section>
 
   <section class="panel" id="groups">
