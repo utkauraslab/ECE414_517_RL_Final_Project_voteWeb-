@@ -31,6 +31,19 @@
     }, 15000);
   }
 
+  // ---- admin: search the student list (to look up a login code)
+  const aq = document.getElementById('adminq');
+  if (aq) {
+    const rows = [...document.querySelectorAll('tr[data-num]')];
+    aq.addEventListener('input', () => {
+      const raw = aq.value.trim().toLowerCase().replace(/^#/, '');
+      const isNum = /^\d+$/.test(raw);
+      rows.forEach(r => {
+        r.hidden = !!raw && !(isNum ? r.dataset.num === String(parseInt(raw, 10)) : r.dataset.text.includes(raw));
+      });
+    });
+  }
+
   // ---- form: word counters (project name, cover comment)
   document.querySelectorAll('[data-max-words]').forEach(el => {
     const out = document.querySelector(`[data-counter-for="${el.id}"]`);

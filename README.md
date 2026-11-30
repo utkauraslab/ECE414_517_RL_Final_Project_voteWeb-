@@ -44,8 +44,8 @@ Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB 
    at most one per project (their own project is allowed). The site keeps reminding them to use all 8.
    Each vote asks "Are you sure?" first; once confirmed, a vote is final and can't be taken back.
 4. The browser remembers each student after registering. To log in on another phone or browser, a student
-   uses their registered name plus a 2-character code (one number + one letter, e.g. `7K`), shown right after
-   registering and on their own page. Five wrong tries for a name lock it for 10 minutes.
+   uses their email plus a 2-character code (one number + one letter, e.g. `7K`) shown on their own page.
+   If they forget it, the TA can look it up on the admin page.
 
 **TA (`/admin`)**
 - Now presenting: None / Group 1–4 (students' main page updates within ~15 s).

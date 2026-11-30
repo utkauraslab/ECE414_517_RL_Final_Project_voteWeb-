@@ -4,13 +4,6 @@
 <a class="back-btn" href="{{ url_for('index') }}#p{{ s.id }}">← All projects</a>
 
 <article class="project">
-  {% if show_code %}
-  <div class="code-box">
-    <p>Registered! Your login is your name plus this code:</p>
-    <p class="code-big"><span>{{ s.name }}</span> + <code>{{ s.login_key }}</code></p>
-    <p><b>Take a screenshot.</b> You only need it to log in on another phone or browser.</p>
-  </div>
-  {% endif %}
   <div class="p-head">
     <span class="p-num">{{ s.id|num }}</span>
     <div>
@@ -79,8 +72,8 @@
     {% if me and me.id == s.id %}
       <div class="mine">
         <p class="vote-note">This is your project.</p>
-        <p>Your login: <b>{{ s.name }}</b> + code <code>{{ s.login_key }}</code><br>
-        <small>Use these to open the site on another phone or browser.</small></p>
+        <p>Your login code: <code>{{ s.login_key }}</code><br>
+        <small>To open the site on another phone or browser, log in with your email + this code.</small></p>
         <a class="btn ghost" href="{{ url_for('edit') }}">Edit my project</a>
         <a class="link-quiet" href="{{ url_for('logout') }}">Log out</a>
       </div>

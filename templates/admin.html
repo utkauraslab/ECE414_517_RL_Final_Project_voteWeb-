@@ -61,11 +61,12 @@
 
   <section class="panel" id="roster">
     <h2>Students</h2>
+    <input id="adminq" class="admin-search" type="search" placeholder="Search name, email or # to find a student's login code" autocomplete="off">
     <div class="scroll-x">
     <table>
       <tr><th>#</th><th>Name</th><th>Email</th><th>Course</th><th>Group</th><th>Pref</th><th>Code</th><th>Votes used</th><th></th></tr>
       {% for r in roster %}
-      <tr>
+      <tr data-num="{{ r.id }}" data-text="{{ (r.name ~ ' ' ~ r.email)|lower }}">
         <td>{{ r.id|num }}</td>
         <td><a href="{{ url_for('project', sid=r.id) }}">{{ r.name }}</a></td>
         <td>{{ r.email }}</td>

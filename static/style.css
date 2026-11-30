@@ -190,6 +190,8 @@ table.narrow { max-width: 360px; margin-bottom: 12px; }
 td form { margin: 0; }
 td select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 .scroll-x { overflow-x: auto; }
+.admin-search { width: 100%; max-width: 460px; font: inherit; padding: 10px 14px; margin-bottom: 10px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 .x { border: 0; background: none; color: var(--live); cursor: pointer; font-size: 16px; padding: 4px 8px; }
 .ok-text { color: var(--ok); font-weight: 700; }
 .warn-text { color: var(--live); font-weight: 600; }
@@ -240,10 +242,6 @@ td select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px sol
 .crop-current { margin-top: 10px; }
 .crop-current img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 12px; display: block; }
 .code-input { font-size: 22px !important; font-weight: 700; letter-spacing: .2em; max-width: 140px; }
-.code-box { background: var(--ok-soft); border: 2px solid var(--ok); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 18px; text-align: center; }
-.code-box p { margin: 4px 0; }
-.code-big { font-size: 22px; font-weight: 700; }
-.code-big code { font-size: 28px; background: var(--surface); padding: 2px 12px; border-radius: 8px; border: 1px solid var(--line); }
 .field textarea { width: 100%; font: inherit; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); resize: vertical; }
 
 /* results */
