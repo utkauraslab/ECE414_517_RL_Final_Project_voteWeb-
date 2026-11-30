@@ -229,6 +229,42 @@
   }
   if (document.querySelector('[data-celebrate]')) fireworks();
 
+  // ---- results page: reveal 3rd, then 2nd, then (after a pause) 1st with fireworks; then grow the bars
+  const podium = document.getElementById('podium');
+  const ranking = document.getElementById('ranking');
+  if (ranking && ranking.querySelector('.bar')) {
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timers = [];
+    const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+    const play = () => {
+      timers.splice(0).forEach(clearTimeout);
+      if (reduce) { if (podium) fireworks(); return; }
+      ranking.classList.add('pre');
+      let t = 400;
+      if (podium) {
+        podium.classList.add('pre');
+        const places = [...podium.querySelectorAll('.place')];
+        places.forEach(p => p.classList.remove('shown', 'waiting'));
+        const byRank = r => places.find(p => p.dataset.rank === String(r));
+        [3, 2].forEach(r => {
+          const p = byRank(r);
+          if (p) { at(t, () => p.classList.add('shown')); t += 1600; }
+        });
+        const first = byRank(1);
+        if (first) {
+          at(t, () => first.classList.add('waiting'));
+          t += 2200;
+          at(t, () => { first.classList.remove('waiting'); first.classList.add('shown'); fireworks(); });
+          t += 1400;
+        }
+      }
+      at(t, () => ranking.classList.remove('pre'));
+    };
+    play();
+    const replay = document.getElementById('replay');
+    if (replay) replay.addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); play(); });
+  }
+
   // a page restored from the back/forward cache may show old vote marks: refresh it
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 

@@ -541,7 +541,7 @@ def results():
         return redirect(url_for("index"))
     con = db()
     rows = con.execute(
-        "SELECT s.id, s.name, s.title, s.course, COUNT(v.voter_id) AS votes FROM students s "
+        "SELECT s.id, s.name, s.title, s.course, s.cover, COUNT(v.voter_id) AS votes FROM students s "
         "LEFT JOIN votes v ON v.target_id = s.id GROUP BY s.id ORDER BY votes DESC, s.id").fetchall()
     # one ranking for everyone (414 and 517 together)
     top = max([r["votes"] for r in rows] + [1])
@@ -550,9 +550,13 @@ def results():
         if r["votes"] != prev:  # ties share a rank
             rank, prev = i + 1, r["votes"]
         items.append({**dict(r), "rank": rank, "pct": 100 * r["votes"] / top})
+    # podium: places 1-3 (ties share a step), shown left-to-right as 2nd, 1st, 3rd
+    podium = [{"rank": rk, "items": [it for it in items if it["rank"] == rk]}
+              for rk in (2, 1, 3) if any(it["rank"] == rk and it["votes"] > 0 for it in items)]
     voters = con.execute("SELECT COUNT(DISTINCT voter_id) FROM votes").fetchone()[0]
     total = con.execute("SELECT COUNT(*) FROM votes").fetchone()[0]
-    return render_template("results.html", items=items, voters=voters, total=total, preview=not st["results_public"])
+    return render_template("results.html", items=items, podium=podium, voters=voters, total=total,
+                           preview=not st["results_public"])
 
 
 @app.route("/api/state")

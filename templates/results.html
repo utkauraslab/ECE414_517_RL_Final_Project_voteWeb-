@@ -7,29 +7,57 @@
 <div class="banner closed">Preview: only the TA can see this page until results are published.</div>
 {% endif %}
 
-<div class="res-head">
+<div class="res-hero">
+  <p class="res-kicker">ECE 414 / 517 · RL Final Project Showcase</p>
   <h1>Final results</h1>
-  <p class="hint">{{ voters }} students voted · {{ total }} votes in total · each bar is the number of votes a project received</p>
+  <div class="res-stats">
+    <div><b>{{ items|length }}</b><span>projects</span></div>
+    <div><b>{{ voters }}</b><span>voters</span></div>
+    <div><b>{{ total }}</b><span>votes cast</span></div>
+  </div>
 </div>
 
-<section class="res-chart">
-  {% if items and items[0].votes > 0 %}
-  {% set winners = items|selectattr('rank', 'equalto', 1)|list %}
-  {% for w in winners %}
-  <a class="winner" href="{{ url_for('project', sid=w.id) }}">
-    <span class="trophy" aria-hidden="true">🏆</span>
-    <span><small>Most votes{% if winners|length > 1 %} (tie){% endif %}</small><b>{{ w.id|num }} {{ w.title }}</b><em>{{ w.name }} · {{ w.votes }} votes</em></span>
-  </a>
+{% if podium %}
+<section class="podium" id="podium">
+  {% for place in podium %}
+  <div class="place p{{ place.rank }}" data-rank="{{ place.rank }}">
+    {% if place.rank == 1 %}<p class="suspense">And the winner is<span>.</span><span>.</span><span>.</span></p>{% endif %}
+    {% set many = place['items']|length > 1 %}
+    <div class="place-cards{% if many %} multi{% endif %}">
+      {% for r in place['items'][:4] %}
+      <a class="pcard" href="{{ url_for('project', sid=r.id) }}">
+        <img src="{{ url_for('uploads', fname=r.cover) }}" alt="">
+        <span class="pcard-body">
+          <span class="pnum">{{ r.id|num }}</span>
+          <b>{{ r.title }}</b>
+          <small>{{ r.name }}</small>
+        </span>
+      </a>
+      {% endfor %}
+      {% if place['items']|length > 4 %}<p class="more-tied">+{{ place['items']|length - 4 }} more tied</p>{% endif %}
+    </div>
+    <div class="step">
+      <span class="medal" aria-hidden="true">{{ ['🥇','🥈','🥉'][place.rank - 1] }}</span>
+      <span class="step-label">{{ ['1st','2nd','3rd'][place.rank - 1] }}{% if many %} · tie{% endif %}</span>
+      <span class="step-votes">{{ place['items'][0].votes }} votes</span>
+    </div>
+  </div>
   {% endfor %}
-  {% endif %}
+</section>
+<div class="replay-row"><button type="button" class="replay" id="replay">↻ Replay the reveal</button></div>
+{% endif %}
+
+<section class="res-chart" id="ranking">
+  <h2>Full ranking</h2>
   <ol class="bars">
     {% for r in items %}
     <li title="{{ r.id|num }} {{ r.title }} by {{ r.name }}: {{ r.votes }} vote{{ '' if r.votes == 1 else 's' }}">
       <span class="rank">{% if r.votes and r.rank <= 3 %}{{ ['🥇','🥈','🥉'][r.rank - 1] }}{% else %}{{ r.rank }}{% endif %}</span>
+      <img class="bar-thumb" src="{{ url_for('uploads', fname=r.cover) }}" alt="" loading="lazy">
       <a class="bar-label" href="{{ url_for('project', sid=r.id) }}"><b>{{ r.id|num }}</b> {{ r.title }} <span>{{ r.name }}</span>
         <span class="badge c{{ r.course }}">{{ r.course }}</span></a>
       <span class="bar-row">
-        <span class="bar" style="width: calc((100% - 40px) * {{ '%.3f' % (r.pct / 100) }})"></span>
+        <span class="bar" style="width: calc((100% - 40px) * {{ '%.3f' % (r.pct / 100) }}); --i: {{ loop.index0 }}"></span>
         <span class="bar-val">{{ r.votes }}</span>
       </span>
     </li>
