@@ -16,6 +16,7 @@ PORT=${PORT:-8080}
 CLOUDFLARED=${CLOUDFLARED:-$(command -v cloudflared || echo "$HOME/.local/bin/cloudflared")}
 DATA_DIR=${SHOWCASE_DATA:-$PWD/data}
 mkdir -p logs "$DATA_DIR"
+echo $$ > logs/showcase.pid
 
 if [ ! -x "$CLOUDFLARED" ]; then
   echo "cloudflared not found. Download it from https://github.com/cloudflare/cloudflared/releases"; exit 1
@@ -35,6 +36,7 @@ stop() {
   echo; echo "Stopping..."
   kill "$APP" "$TUNNEL" 2>/dev/null
   rm -f "$DATA_DIR/public_url.txt"
+  rm -f logs/showcase.pid
   echo "Stopped."
   exit 0
 }
@@ -65,11 +67,11 @@ cat <<EOF
   ------------------------------------------------------------
    Keep this window open and the laptop plugged in and awake.
    The link changes every time you restart this script.
-   Press Ctrl+C to stop.
+   Stop: Ctrl+C here, or run ./stop_class.sh
   ============================================================
 
 EOF
 
 # keep running; report if any part dies
-while kill -0 "$APP" 2>/dev/null && kill -0 "$TUNNEL" 2>/dev/null; do sleep 5; done
+while kill -0 "$APP" 2>/dev/null && kill -0 "$TUNNEL" 2>/dev/null; do sleep 5 & wait $!; done
 echo "The website or the tunnel stopped unexpectedly. Check logs/app.log and logs/tunnel.log, then run this script again."
