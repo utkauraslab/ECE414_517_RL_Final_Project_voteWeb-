@@ -3,12 +3,14 @@
 {% block content %}
 <div class="formcard">
   <h1>Log in</h1>
-  <p class="lead">Use the email you registered with and your 6-letter key (shown on your own project page).</p>
+  <p class="lead">Only needed on a new phone or browser. Use the name you registered with and your
+    login code (one number + one letter, for example <b>7K</b>).</p>
   <form method="post">
-    <label class="field"><span>Email</span>
-      <input name="email" type="email" required autocomplete="email"></label>
-    <label class="field"><span>Login key</span>
-      <input name="key" required maxlength="8" autocapitalize="characters" autocomplete="off" class="mono"></label>
+    <label class="field"><span>Name</span>
+      <input name="name" required maxlength="80" autocomplete="name" value="{{ name }}"></label>
+    <label class="field"><span>Login code</span>
+      <input name="code" required maxlength="4" autocapitalize="characters" autocomplete="off" class="mono code-input"
+             placeholder="7K"></label>
     <button class="btn primary" type="submit">Log in</button>
   </form>
   <p class="alt">New here? <a href="{{ url_for('register') }}">Register</a></p>

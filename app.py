@@ -11,6 +11,7 @@ import secrets
 import socket
 import sqlite3
 import threading
+import time
 import uuid
 from datetime import timedelta
 from functools import wraps
@@ -42,7 +43,10 @@ ALLOWED = {
     "video": {"mp4", "webm", "mov", "m4v"},
     "poster": {"pdf", "png", "jpg", "jpeg"},
 }
-KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+# login = registered name + a 2-character code: one number and one letter, e.g. "7K"
+CODE_DIGITS = "23456789"
+CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+MAX_LOGIN_FAILS, LOCK_SECONDS = 5, 600
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -241,6 +245,29 @@ def current_user():
     return g.me
 
 
+def norm_name(name):
+    return " ".join(name.lower().split())
+
+
+def norm_code(code):
+    code = "".join(code.split()).upper()
+    if len(code) == 2 and code[0].isalpha() and code[1].isdigit():  # accept "K7" for "7K"
+        code = code[1] + code[0]
+    return code
+
+
+def new_login_code(con, name):
+    """A number+letter code that no other student with the same name has."""
+    taken = {r[0] for r in con.execute("SELECT login_key FROM students WHERE lower(name) = ?", (norm_name(name),))}
+    while True:
+        code = secrets.choice(CODE_DIGITS) + secrets.choice(CODE_LETTERS)
+        if code not in taken:
+            return code
+
+
+login_fails = {}  # normalized name -> timestamps of recent failed logins (in memory)
+
+
 def is_admin():
     return bool(session.get("admin"))
 
@@ -356,7 +383,9 @@ def project(sid):
     if s is None:
         abort(404)
     celebrate = session.pop("celebrate", None) == sid
-    return render_template("project.html", s=s, celebrate=celebrate)
+    me = current_user()
+    show_code = bool(me and me["id"] == sid and session.pop("show_code", False))
+    return render_template("project.html", s=s, celebrate=celebrate, show_code=show_code)
 
 
 @app.post("/p/<int:sid>/vote")
@@ -428,7 +457,7 @@ def register():
             con = db()
             with assign_lock:
                 grp = pick_group(con, course, pref)
-                key = "".join(secrets.choice(KEY_ALPHABET) for _ in range(6))
+                key = new_login_code(con, name)
                 try:
                     cur = con.execute(
                         "INSERT INTO students (name, email, course, title, group_no, group_pref, "
@@ -446,6 +475,7 @@ def register():
                 session.permanent = True
                 session["sid"] = cur.lastrowid
                 flash(f"Welcome! You are {_num(cur.lastrowid)} in Group {grp}.", "ok")
+                session["show_code"] = True
                 return redirect(url_for("project", sid=cur.lastrowid))
         for e in errors:
             flash(e, "error")
@@ -460,6 +490,10 @@ def edit():
     form = request.form if request.method == "POST" else dict(me)
     if request.method == "POST":
         name, title, extra, errors = parse_common(request.form)
+        if not errors and norm_name(name) != norm_name(me["name"]) and db().execute(
+                "SELECT 1 FROM students WHERE lower(name) = ? AND login_key = ? AND id != ?",
+                (norm_name(name), me["login_key"], me["id"])).fetchone():
+            errors.append("Another student with this name has the same login code. Ask the TA to change your name.")
         new = {}
         if not errors:
             try:
@@ -494,16 +528,24 @@ def edit():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        email = request.form.get("email", "").strip().lower()
-        key = request.form.get("key", "").strip().upper().replace(" ", "")
-        row = db().execute("SELECT id, login_key FROM students WHERE email = ?", (email,)).fetchone()
-        if row and secrets.compare_digest(row["login_key"], key):
-            session.clear()
-            session.permanent = True
-            session["sid"] = row["id"]
-            return redirect(url_for("index"))
-        flash("Email and key don't match. Ask the TA if you lost your key.", "error")
-    return render_template("login.html")
+        name = norm_name(request.form.get("name", ""))
+        code = norm_code(request.form.get("code", ""))
+        now = time.time()
+        fails = [t for t in login_fails.get(name, []) if now - t < LOCK_SECONDS]
+        if len(fails) >= MAX_LOGIN_FAILS:
+            flash("Too many wrong tries for this name. Wait 10 minutes or ask the TA for your code.", "error")
+            return render_template("login.html", name=request.form.get("name", ""))
+        for row in db().execute("SELECT id, login_key FROM students WHERE lower(name) = ?", (name,)):
+            if secrets.compare_digest(row["login_key"].encode(), code.encode()):
+                login_fails.pop(name, None)
+                session.clear()
+                session.permanent = True
+                session["sid"] = row["id"]
+                return redirect(url_for("index"))
+        login_fails[name] = fails + [now]
+        flash("Name and code don't match. Use the name you registered with; ask the TA if you lost your code.", "error")
+        return render_template("login.html", name=request.form.get("name", ""))
+    return render_template("login.html", name="")
 
 
 @app.route("/logout")

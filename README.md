@@ -43,7 +43,9 @@ Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB 
 3. To vote, a student opens a project, scrolls down, and taps **Vote**. Each student has **8 votes**,
    at most one per project (their own project is allowed). The site keeps reminding them to use all 8.
    Each vote asks "Are you sure?" first; once confirmed, a vote is final and can't be taken back.
-4. Each student sees a 6-letter login key on their own page. They use it to log in on another device.
+4. The browser remembers each student after registering. To log in on another phone or browser, a student
+   uses their registered name plus a 2-character code (one number + one letter, e.g. `7K`), shown right after
+   registering and on their own page. Five wrong tries for a name lock it for 10 minutes.
 
 **TA (`/admin`)**
 - Now presenting: None / Group 1–4 (students' main page updates within ~15 s).
@@ -53,7 +55,7 @@ Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB 
 - One combined ranking for ECE 414 and ECE 517 together, with CSV export, plus how many students
   have used all 8 votes, partly voted, or not started.
 - Group sizes, **Rebalance groups**, moving a student to another group, deleting a student,
-  and login keys (for students who lost theirs).
+  and login codes (for students who lost theirs).
 
 **Group balancing:** a student's preferred group is used while that group is below its fair share
 (`ceil(max(EXPECTED_STUDENTS, registered) / 4)`). Everyone else goes to the
