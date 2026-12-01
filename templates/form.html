@@ -42,7 +42,7 @@
       </div>
     </fieldset>
     {% else %}
-    <p class="hint">{{ s.email }} · {{ courses[s.course].code }} · Group {{ s.group_no }} (ask the TA to change these)</p>
+    <p class="hint">{{ s.email }} · {{ courses[s.course].code }} · {{ "Judge" if s.judge else "Group " ~ s.group_no }} (ask the TA to change these)</p>
     {% endif %}
 
     <label class="field">

@@ -144,6 +144,8 @@ def init_db():
         # At this point that's every entry with a PDF poster; newer cards are crops of the poster.
         con.execute("ALTER TABLE students ADD COLUMN own_cover INTEGER NOT NULL DEFAULT 0")
         con.execute("UPDATE students SET own_cover = 1 WHERE poster LIKE '%.pdf'")
+    if "judge" not in have:  # a judge votes (their votes count) but has no project and no group
+        con.execute("ALTER TABLE students ADD COLUMN judge INTEGER NOT NULL DEFAULT 0")
     if "hidden" not in have:
         con.execute("ALTER TABLE students ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
     # #00: the TA's own test account. Hidden from students; its votes never count.
@@ -176,7 +178,7 @@ TA_SVG = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000'><rect
           "font-size='60' fill='#dfe6ff' text-anchor='middle'>Hidden from students</text></svg>")
 # votes that count: cast by visible students, for visible projects
 COUNTED = ("voter_id IN (SELECT id FROM students WHERE hidden = 0) "
-           "AND target_id IN (SELECT id FROM students WHERE hidden = 0)")
+           "AND target_id IN (SELECT id FROM students WHERE hidden = 0 AND judge = 0)")
 
 
 def db():
@@ -209,7 +211,7 @@ def set_setting(k, v):
 # ---------------------------------------------------------------- groups
 def group_counts(con):
     counts = {n: {"total": 0, "414": 0, "517": 0} for n in range(1, NUM_GROUPS + 1)}
-    for r in con.execute("SELECT group_no, course, COUNT(*) AS c FROM students WHERE hidden = 0 GROUP BY group_no, course"):
+    for r in con.execute("SELECT group_no, course, COUNT(*) AS c FROM students WHERE hidden = 0 AND judge = 0 GROUP BY group_no, course"):
         if r["group_no"] in counts:
             counts[r["group_no"]]["total"] += r["c"]
             counts[r["group_no"]][r["course"]] = r["c"]
@@ -387,7 +389,7 @@ def quota(student):
 
 def missing_required(student):
     """Required items an older entry doesn't have yet (the poster became required later)."""
-    return [] if student is None or student["poster"] else ["poster"]
+    return [] if student is None or student["poster"] or student["judge"] else ["poster"]
 
 
 @app.context_processor
@@ -460,7 +462,7 @@ def parse_common(form):
 def index():
     con = db()
     st = get_state()
-    rows = con.execute("SELECT * FROM students WHERE hidden = 0 ORDER BY id").fetchall()
+    rows = con.execute("SELECT * FROM students WHERE hidden = 0 AND judge = 0 ORDER BY id").fetchall()
     order = list(range(1, NUM_GROUPS + 1))
     if st["current_group"] in order:
         order.remove(st["current_group"])
@@ -475,7 +477,7 @@ def index():
 def project(sid):
     s = db().execute("SELECT * FROM students WHERE id = ?", (sid,)).fetchone()
     me = current_user()
-    if s is None or (s["hidden"] and not is_admin() and not (me and me["id"] == sid)):
+    if s is None or ((s["hidden"] or s["judge"]) and not is_admin() and not (me and me["id"] == sid)):
         abort(404)
     celebrate = session.pop("celebrate", None) == sid
     return render_template("project.html", s=s, celebrate=celebrate)
@@ -489,8 +491,8 @@ def vote(sid):
     if not me:
         return redirect(url_for("register"))
     con = db()
-    target = con.execute("SELECT hidden FROM students WHERE id = ?", (sid,)).fetchone()
-    if target is None or (target["hidden"] and me["id"] != sid):
+    target = con.execute("SELECT hidden, judge FROM students WHERE id = ?", (sid,)).fetchone()
+    if target is None or target["judge"] or (target["hidden"] and me["id"] != sid):
         abort(404)
     if not get_state()["voting_open"]:
         flash("Voting is closed.", "error")
@@ -689,7 +691,7 @@ def tally(con):
     return con.execute(
         "SELECT s.*, COUNT(v.voter_id) AS votes, COALESCE(SUM(vs.vote_points), 0) AS points "
         "FROM students s LEFT JOIN votes v ON v.target_id = s.id AND v.voter_id IN (SELECT id FROM students WHERE hidden = 0) "
-        "LEFT JOIN students vs ON vs.id = v.voter_id WHERE s.hidden = 0 "
+        "LEFT JOIN students vs ON vs.id = v.voter_id WHERE s.hidden = 0 AND s.judge = 0 "
         "GROUP BY s.id ORDER BY points DESC, s.id").fetchall()
 
 
@@ -699,7 +701,7 @@ def special_picks(con):
     for vr in con.execute("SELECT * FROM students WHERE hidden = 0 AND (max_votes IS NOT NULL OR vote_points > 1) ORDER BY id"):
         chosen = con.execute(
             "SELECT s.id, s.title, s.name FROM votes v JOIN students s ON s.id = v.target_id "
-            "WHERE v.voter_id = ? AND s.hidden = 0 ORDER BY v.created_at, s.id", (vr["id"],)).fetchall()
+            "WHERE v.voter_id = ? AND s.hidden = 0 AND s.judge = 0 ORDER BY v.created_at, s.id", (vr["id"],)).fetchall()
         total, points = quota(vr)
         out.append({"voter": vr, "total": total, "points": points, "chosen": chosen})
     return out
@@ -759,8 +761,8 @@ def admin_state():
 @admin_required
 def admin_move():
     sid, grp = int(request.form["sid"]), int(request.form["group_no"])
-    if 1 <= grp <= NUM_GROUPS:
-        db().execute("UPDATE students SET group_no = ? WHERE id = ?", (grp, sid))
+    if 0 <= grp <= NUM_GROUPS:  # 0 = judge: votes, but no project and no group
+        db().execute("UPDATE students SET group_no = ?, judge = ? WHERE id = ? AND hidden = 0", (grp, int(grp == 0), sid))
         db().commit()
     return redirect(url_for("admin") + "#roster")
 
@@ -789,14 +791,16 @@ def admin_export():
         "SELECT s.*, (SELECT COUNT(*) FROM votes WHERE voter_id = s.id) AS used, "
         "(SELECT GROUP_CONCAT(target_id, ' ') FROM votes WHERE voter_id = s.id) AS voted_for "
         "FROM students s WHERE s.hidden = 0").fetchall()
-    rows = sorted(rows, key=lambda r: (-points[r["id"]][1], r["id"]))
+    for r in rows:  # judges have no project, so nothing in the ranking
+        points.setdefault(r["id"], ("", ""))
+    rows = sorted(rows, key=lambda r: (r["judge"], -(points[r["id"]][1] or 0), r["id"]))
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["number", "name", "email", "course", "group", "project", "points", "votes_received",
                 "votes_used", "votes_allowed", "points_per_vote", "voted_for"])
     for r in rows:
         total, each = quota(r)
-        w.writerow([r["id"], r["name"], r["email"], r["course"], r["group_no"], r["title"],
+        w.writerow([r["id"], r["name"], r["email"], r["course"], "judge" if r["judge"] else r["group_no"], r["title"],
                     points[r["id"]][1], points[r["id"]][0], r["used"], total, each, r["voted_for"] or ""])
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=rl_showcase_results.csv"})

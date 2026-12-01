@@ -10,7 +10,7 @@
       <h1>{{ s.title }}</h1>
       <p class="p-sub">{{ s.name }}
         <span class="badge c{{ s.course }}">{{ courses[s.course].code }}</span>
-        <span class="badge">Group {{ s.group_no }}</span>
+        <span class="badge">{{ "Judge" if s.judge else ("TA test" if s.hidden else "Group " ~ s.group_no) }}</span>
       </p>
     </div>
   </div>
@@ -54,7 +54,11 @@
   {% endif %}
 
   <section id="vote" class="vote-box"{% if celebrate %} data-celebrate="1"{% endif %}>
-    {% if not me %}
+    {% if s.judge %}
+      <p class="vote-note">⭐ Judge account. It isn't part of the vote and doesn't belong to a group.</p>
+      {% if me and me.id == s.id %}<p class="vote-hint">You have {{ votes_total }} votes{% if vote_points > 1 %}, each worth {{ vote_points }} points{% endif %}.
+        Open any project and tap Vote at the bottom.</p>{% endif %}
+    {% elif not me %}
       <p class="vote-note">Admin view. Only students can vote.</p>
     {% else %}
       {% set used = my_votes|length %}
