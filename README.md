@@ -65,10 +65,11 @@ Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB 
 - Group sizes, moving a student to another group (Students list), deleting a student,
   and login codes (for students who lost theirs).
 
-**Group balancing:** groups never differ by more than 1 student. Each new student goes to a smallest
-group (414 and 517 mixed evenly). A preferred group is used only while it is one of the smallest; otherwise
-the student is placed in another group and told so right after registering. Students are never moved
-automatically after registering; the TA can move someone in the admin Students list.
+**Group balancing:** a student's preferred group is granted while it has fewer than 6 students. From 6 on,
+groups stay balanced (at most 1 apart): the preference is granted only if that group is one of the smallest;
+otherwise the student is placed in another group and told so right after registering. "Random" students always
+go to a smallest group (414 and 517 mixed evenly). Nobody is moved automatically after registering; the TA can
+move someone in the admin Students list.
 
 ## Settings (environment variables)
 

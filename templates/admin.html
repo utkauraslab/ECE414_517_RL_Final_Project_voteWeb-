@@ -76,7 +76,7 @@
       <tr><td>Group {{ n }}</td><td><b>{{ c.total }}</b></td><td>{{ c['414'] }}</td><td>{{ c['517'] }}</td></tr>
       {% endfor %}
     </table>
-    <p class="hint">Groups never differ by more than 1: each new student goes to a smallest group. A preferred group is used only if it is one of the smallest; otherwise the student is told and placed elsewhere. Nobody is moved after registering; to move someone, change their group in the Students list below.</p>
+    <p class="hint">A preferred group is granted while it has fewer than 6 students. From 6 on, groups stay balanced (at most 1 apart): a preference is granted only if that group is one of the smallest; otherwise the student is told and placed elsewhere. "Random" students always go to a smallest group. Nobody is moved after registering; to move someone, change their group in the Students list below.</p>
   </section>
 
   <section class="panel" id="roster">

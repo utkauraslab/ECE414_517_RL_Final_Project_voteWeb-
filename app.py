@@ -30,6 +30,7 @@ NUM_GROUPS = int(os.environ.get("NUM_GROUPS", "4"))
 EXPECTED_STUDENTS = int(os.environ.get("EXPECTED_STUDENTS", "36"))
 MAX_VIDEO_MB = int(os.environ.get("MAX_VIDEO_MB", "50"))
 VOTES_PER_STUDENT = int(os.environ.get("VOTES_PER_STUDENT", "8"))
+FREE_CHOICE_BELOW = 6  # a preferred group with fewer students than this is always granted
 MAX_TITLE_WORDS = 20
 MAX_CAPTION_WORDS = 30
 MAX_INTRO_WORDS = 120
@@ -225,14 +226,15 @@ def next_free_number(con):
 
 
 def pick_group(con, course, pref):
-    """Groups never differ by more than 1 student. A preference is honored only while that group
-    is one of the smallest; otherwise (and for "Random") the student goes to a smallest group,
-    mixing 414/517 as evenly as possible."""
+    """A preferred group is granted while it has fewer than 6 students. From 6 on, groups are kept
+    balanced (never more than 1 apart): the preference is granted only if that group is one of the
+    smallest. Otherwise (and for "Random") the student goes to a smallest group, mixing 414/517."""
     counts = group_counts(con)
     n_after = sum(c["total"] for c in counts.values()) + 1
     cap = math.ceil(max(EXPECTED_STUDENTS, n_after) / NUM_GROUPS)
     low = min(c["total"] for c in counts.values())
-    if pref in counts and counts[pref]["total"] < cap and counts[pref]["total"] <= low:
+    if pref in counts and (counts[pref]["total"] < FREE_CHOICE_BELOW or
+                           (counts[pref]["total"] < cap and counts[pref]["total"] <= low)):
         return pref
     cands = [n for n, c in counts.items() if c["total"] == low]
     low_course = min(counts[n][course] for n in cands)
