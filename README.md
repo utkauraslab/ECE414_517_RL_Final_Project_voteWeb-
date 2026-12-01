@@ -34,10 +34,12 @@ Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB 
 ## How it works
 
 **Students**
-1. On their first visit, students register with: name, email, course (414/517), project name (≤ 20 words),
-   group (random by default, or a preferred group), cover image (required) with an optional
-   comment under it (≤ 30 words), project intro (required, ≤ 120 words, shown before the video),
-   intro video ≤ 50 MB (optional), and poster as PDF or PNG (optional) with an optional comment (≤ 30 words).
+1. On their first visit, students register. Required: name, email, course (414/517), project name
+   (≤ 20 words), and their poster (PNG/JPG, ≤ 30 MB). The card picture on the main page is a crop of the
+   poster, adjustable right in the form. Optional: preferred group (random by default), a short comment
+   (≤ 30 words), a project intro (≤ 120 words), and an intro video (≤ 50 MB).
+   Right after registering, a 5-step tour shows where their login code is, how to edit, and how to vote.
+   Older entries without a poster get a friendly "One new thing" reminder when they visit.
 2. On the main page, projects are listed by presentation group, with the group presenting now
    at the top. Students can search by number (`7`, `#07`), name, or project name.
 3. To vote, a student opens a project, scrolls down, and taps **Vote**. Each student has **8 votes**,
@@ -46,12 +48,15 @@ Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB 
 4. The browser remembers each student after registering. To log in on another phone or browser, a student
    uses their email plus a 2-character code (one number + one letter, e.g. `7K`) shown on their own page.
    If they forget it, the TA can look it up on the admin page.
+5. Special voters: a student row can have its own quota, e.g. 3 votes worth 2 points each.
+   The ranking is by points. Their picks are listed on the admin page and the results page. Set it with
+   `sqlite3 data/showcase.db "UPDATE students SET max_votes=3, vote_points=2 WHERE id=5"`.
 
 **TA (`/admin`)**
 - Now presenting: None / Group 1–4 (students' main page updates within ~15 s).
 - Voting: Open / Closed.
 - Final results for students: Hidden / **Show results**. Showing them also closes voting, and students
-  then see a results page with one bar chart ranking every project (`/results`; the TA can preview it anytime).
+  then see a results page with a podium reveal and a bar chart ranking every project by points (`/results`; the TA can preview it anytime).
 - One combined ranking for ECE 414 and ECE 517 together, with CSV export, plus how many students
   have used all 8 votes, partly voted, or not started.
 - Group sizes, **Rebalance groups**, moving a student to another group, deleting a student,

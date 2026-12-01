@@ -27,20 +27,24 @@
               {% if not state.results_public %}data-confirm="Show the final results (with chart) to all students? This also closes voting."{% endif %}>Show results</button>
     </form>
     <p class="hint">
-      {{ roster|length }} registered · {{ done }} used all {{ votes_total }} votes · {{ started }} partly voted ·
+      {{ roster|length }} registered · {{ done }} used all their votes · {{ started }} partly voted ·
       {{ roster|length - done - started }} not started · <a href="{{ url_for('results') }}">Preview results page</a>
     </p>
   </section>
 
   <section class="panel">
-    <h2>Results</h2>
+    <h2>Results <small class="muted-text">ranked by points</small></h2>
+    {% for p in picks %}
+    <p class="picks-line">⭐ <b>{{ p.voter.name }}</b> ({{ p.voter.id|num }}) · {{ p.total }} votes × {{ p.points }} points ·
+      {{ p.chosen|length }}/{{ p.total }} used{% if p.chosen %}: {% for c in p.chosen %}<a href="{{ url_for('project', sid=c.id) }}">{{ c.id|num }} {{ c.title }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p>
+    {% endfor %}
     <table>
-      <tr><th>Rank</th><th>#</th><th>Name</th><th>Course</th><th>Project</th><th>Votes</th></tr>
+      <tr><th>Rank</th><th>#</th><th>Name</th><th>Course</th><th>Project</th><th>Points</th><th>Votes</th></tr>
       {% for r in results %}
       <tr><td>{{ loop.index }}</td><td>{{ r.id|num }}</td><td>{{ r.name }}</td><td>{{ r.course }}</td>
-        <td><a href="{{ url_for('project', sid=r.id) }}">{{ r.title }}</a></td><td><b>{{ r.votes }}</b></td></tr>
+        <td><a href="{{ url_for('project', sid=r.id) }}">{{ r.title }}</a></td><td><b>{{ r.points }}</b></td><td>{{ r.votes }}</td></tr>
       {% else %}
-      <tr><td colspan="6" class="empty">No students yet.</td></tr>
+      <tr><td colspan="7" class="empty">No students yet.</td></tr>
       {% endfor %}
     </table>
   </section>
@@ -64,7 +68,7 @@
     <input id="adminq" class="admin-search" type="search" placeholder="Search name, email or # to find a student's login code" autocomplete="off">
     <div class="scroll-x">
     <table>
-      <tr><th>#</th><th>Name</th><th>Email</th><th>Course</th><th>Group</th><th>Pref</th><th>Code</th><th>Votes used</th><th></th></tr>
+      <tr><th>#</th><th>Name</th><th>Email</th><th>Course</th><th>Group</th><th>Pref</th><th>Code</th><th>Poster</th><th>Votes used</th><th></th></tr>
       {% for r in roster %}
       <tr data-num="{{ r.id }}" data-text="{{ (r.name ~ ' ' ~ r.email)|lower }}">
         <td>{{ r.id|num }}</td>
@@ -81,7 +85,8 @@
         </td>
         <td>{{ r.group_pref or 'rand' }}</td>
         <td><code>{{ r.login_key }}</code></td>
-        <td class="{{ 'ok-text' if r.used >= votes_total else ('warn-text' if r.used else 'muted-text') }}">{{ r.used }}/{{ votes_total }}</td>
+        <td>{% if r.poster %}✓{% else %}<span class="warn-text" title="No poster yet">missing</span>{% endif %}</td>
+        <td class="{{ 'ok-text' if r.used >= r.quota else ('warn-text' if r.used else 'muted-text') }}">{{ r.used }}/{{ r.quota }}{% if r.points_each > 1 %} <span class="badge">×{{ r.points_each }} pts</span>{% endif %}</td>
         <td>
           <form method="post" action="{{ url_for('admin_delete') }}" data-confirm="Delete {{ r.id|num }} {{ r.name }} and their files? This cannot be undone.">
             <input type="hidden" name="sid" value="{{ r.id }}">

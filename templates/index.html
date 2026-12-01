@@ -14,6 +14,14 @@
   <div class="banner closed">Voting is closed.</div>
 {% endif %}
 
+{% if me and missing %}
+<a class="nudge" href="{{ url_for('edit') }}#poster-field">
+  <b>One new thing ✨</b>
+  <span>Posters are now part of every project page. Add yours, it takes a minute.</span>
+  <span class="nudge-go">Add my poster →</span>
+</a>
+{% endif %}
+
 {% if me and state.voting_open %}
   {% set used = my_votes|length %}
   {% if used >= votes_total %}
@@ -23,7 +31,7 @@
   </div>
   {% else %}
   <div class="reminder">
-    <b>You have {{ votes_total }} votes. Please use all {{ votes_total }}.</b>
+    <b>You have {{ votes_total }} votes{% if vote_points > 1 %}, each worth {{ vote_points }} points{% endif %}. Please use all {{ votes_total }}.</b>
     <span>Give one vote each to {{ votes_total }} different projects (your own counts too).
       Open a project and tap <b>Vote</b> at the bottom. Votes are final, so choose carefully.
       <b>{{ votes_total - used }} left.</b></span>
@@ -51,7 +59,7 @@
   <div class="grid">
     {% for s in grp['items'] %}
     <a class="card{% if s.id in my_votes %} voted{% endif %}" id="p{{ s.id }}" href="{{ url_for('project', sid=s.id) }}"
-       data-num="{{ s.id }}" data-text="{{ (s.name ~ ' ' ~ s.title ~ ' ' ~ s.caption)|lower }}">
+       data-num="{{ s.id }}"{% if me and me.id == s.id %} data-mine="1"{% endif %} data-text="{{ (s.name ~ ' ' ~ s.title ~ ' ' ~ s.caption)|lower }}">
       <div class="thumb">
         <img loading="lazy" src="{{ url_for('uploads', fname=s.cover) }}" alt="">
         <span class="num">{{ s.id|num }}</span>
@@ -71,4 +79,5 @@
 </section>
 {% endfor %}
 <p class="empty" id="noresults" hidden>No project matches that search.</p>
+{% if request.args.get('tour') %}<div id="tour" hidden data-step="{{ request.args.get('tour') }}" data-home="{{ url_for('index') }}"></div>{% endif %}
 {% endblock %}

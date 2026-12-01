@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ s.id|num }} {{ s.title }}{% endblock %}
 {% block content %}
-<a class="back-btn" href="{{ url_for('index') }}#p{{ s.id }}">← All projects</a>
+<a class="back-btn" href="{{ url_for('index') }}#p{{ s.id }}" data-tour="back">← All projects</a>
 
 <article class="project">
   <div class="p-head">
@@ -15,8 +15,25 @@
     </div>
   </div>
 
-  <img class="p-cover" src="{{ url_for('uploads', fname=s.cover) }}" alt="Cover image">
+  {% set mine = me and me.id == s.id %}
+  {% if mine and missing %}
+  <a class="nudge" href="{{ url_for('edit') }}#poster-field">
+    <b>One new thing ✨</b>
+    <span>Posters are now part of every project page. Add yours, it takes a minute.</span>
+    <span class="nudge-go">Add my poster →</span>
+  </a>
+  {% endif %}
+
+  {% set poster_img = s.poster and not s.poster|is_pdf %}
+  {% if poster_img %}
+    <a href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener" class="p-poster-link">
+      <img class="p-poster" src="{{ url_for('uploads', fname=s.poster) }}" alt="Poster">
+    </a>
+  {% else %}
+    <img class="p-cover" src="{{ url_for('uploads', fname=s.cover) }}" alt="Cover image">
+  {% endif %}
   {% if s.caption %}<p class="p-caption">{{ s.caption }}</p>{% endif %}
+  {% if poster_img and s.poster_caption %}<p class="p-caption">{{ s.poster_caption }}</p>{% endif %}
 
   {% if s.intro %}
   <h2 class="p-label">Intro</h2>
@@ -28,16 +45,10 @@
   <video class="p-video" controls playsinline preload="metadata" src="{{ url_for('uploads', fname=s.video) }}"></video>
   {% endif %}
 
-  {% if s.poster %}
+  {% if s.poster and s.poster|is_pdf %}
   <h2 class="p-label">Poster</h2>
-  {% if s.poster|is_pdf %}
-    <object class="p-pdf" data="{{ url_for('uploads', fname=s.poster) }}" type="application/pdf"></object>
-    <a class="btn ghost" href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener">Open poster (PDF)</a>
-  {% else %}
-    <a href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener">
-      <img class="p-poster" src="{{ url_for('uploads', fname=s.poster) }}" alt="Poster">
-    </a>
-  {% endif %}
+  <object class="p-pdf" data="{{ url_for('uploads', fname=s.poster) }}" type="application/pdf"></object>
+  <a class="btn ghost" href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener">Open poster (PDF)</a>
   {% if s.poster_caption %}<p class="p-caption">{{ s.poster_caption }}</p>{% endif %}
   {% endif %}
 
@@ -47,6 +58,8 @@
     {% else %}
       {% set used = my_votes|length %}
       {% set left = votes_total - used %}
+      <div data-tour="vote" data-left="{{ left }}" data-total="{{ votes_total }}" data-points="{{ vote_points }}"
+           data-open="{{ 1 if state.voting_open else 0 }}">
       {% if s.id in my_votes %}
         <button class="btn vote done" disabled>✓ Already voted</button>
       {% elif not state.voting_open %}
@@ -55,7 +68,7 @@
         <button class="btn vote" disabled>All {{ votes_total }} votes used</button>
       {% else %}
         <form method="post" action="{{ url_for('vote', sid=s.id) }}" data-busy="Voting…"
-              data-confirm="Vote for {{ s.id|num }} {{ s.title }}?&#10;&#10;Are you sure? Votes are final and can't be taken back."> 
+              data-confirm="Vote for {{ s.id|num }} {{ s.title }}?&#10;&#10;Are you sure? Votes are final and can't be taken back.">
           <input type="hidden" name="action" value="add">
           <button class="btn vote" type="submit">Vote for {{ s.id|num }}</button>
         </form>
@@ -65,20 +78,26 @@
       </div>
       <p class="vote-hint">
         {% if left > 0 %}<b>{{ left }} of {{ votes_total }} votes left. Please use all {{ votes_total }}.</b><br>{% else %}<b>All {{ votes_total }} votes used. Thank you!</b><br>{% endif %}
-        One vote per project. Your own project counts too. Votes are final.
+        {% if vote_points > 1 %}Each of your votes is worth {{ vote_points }} points. {% endif %}One vote per project. Your own project counts too. Votes are final.
       </p>
+      </div>
     {% endif %}
 
-    {% if me and me.id == s.id %}
+    {% if mine %}
       <div class="mine">
         <p class="vote-note">This is your project.</p>
-        <p>Your login code: <code>{{ s.login_key }}</code><br>
+        <p data-tour="code">Your login code: <code>{{ s.login_key }}</code><br>
         <small>To open the site on another phone or browser, log in with your email + this code.</small></p>
-        <a class="btn ghost" href="{{ url_for('edit') }}">Edit my project</a>
+        <a class="btn ghost" href="{{ url_for('edit') }}" data-tour="edit">Edit my project</a>
         <a class="link-quiet" href="{{ url_for('logout') }}">Log out</a>
       </div>
     {% endif %}
   </section>
   <a class="btn back-big" href="{{ url_for('index') }}#p{{ s.id }}">← Back to all projects</a>
 </article>
+
+{% if request.args.get('tour') %}
+<div id="tour" hidden data-step="{{ request.args.get('tour') }}" data-home="{{ url_for('index') }}"
+     data-code="{{ me.login_key if me else '' }}" data-mine="{{ 1 if mine else 0 }}"></div>
+{% endif %}
 {% endblock %}

@@ -4,13 +4,21 @@
 <div class="formcard">
   {% if mode == 'register' %}
     <h1>Register your project</h1>
-    <p class="lead">One time only. After this you can browse every project and vote.</p>
+    <p class="lead">Takes about two minutes. Then you can browse every project and vote.</p>
   {% else %}
     <a class="back" href="{{ url_for('project', sid=s.id) }}">← Back</a>
     <h1>Edit your project</h1>
+    {% if missing %}
+    <div class="nudge">
+      <b>One new thing ✨</b>
+      <span>Posters are now part of every project page. Add yours below, and you're all set.</span>
+    </div>
+    {% endif %}
   {% endif %}
 
   <form method="post" enctype="multipart/form-data" data-busy="Uploading… please wait">
+    <p class="form-section">The essentials</p>
+
     <label class="field">
       <span>Name</span>
       <input name="name" required maxlength="80" value="{{ form.name or '' }}" autocomplete="name">
@@ -33,12 +41,48 @@
         {% endfor %}
       </div>
     </fieldset>
+    {% else %}
+    <p class="hint">{{ s.email }} · {{ courses[s.course].code }} · Group {{ s.group_no }} (ask the TA to change these)</p>
     {% endif %}
 
     <label class="field">
       <span>Project name <em class="hint" data-counter-for="title"></em></span>
       <input id="title" name="title" required value="{{ form.title or '' }}" data-max-words="{{ max_words }}">
     </label>
+
+    {% set need_poster = mode == 'register' or not s.poster %}
+    <div class="field" id="poster-field">
+      <label class="field-label" for="poster">Poster</label>
+      <label class="drop" for="poster" id="posterdrop">
+        <input id="poster" type="file" name="poster" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+               data-max-mb="{{ max_poster_mb }}" {% if need_poster %}required{% endif %}>
+        <span class="drop-icon" aria-hidden="true">↑</span>
+        <span class="drop-text"><b id="postername">{{ 'Choose your poster' if need_poster else 'Replace your poster' }}</b>
+          <small id="postermsg">PNG or JPG, up to {{ max_poster_mb }} MB. Have a PDF? Export it as PNG.</small></span>
+      </label>
+      {% if mode == 'edit' and s.poster %}
+      <div class="crop-current" id="cropcurrent">
+        <img src="{{ url_for('uploads', fname=s.cover) }}" alt="Current card picture">
+        <span class="hint">{% if s.poster|is_pdf %}Your poster is a PDF and stays as it is unless you upload an image.{% else %}Your card right now. Upload a new poster to change it.{% endif %}</span>
+      </div>
+      {% endif %}
+      <input id="cover" type="file" name="cover" accept="image/*" hidden tabindex="-1">
+      <div class="cropper" id="cropper" hidden>
+        <p class="crop-title">Your card on the main page</p>
+        <div class="crop-frame" id="cropframe">
+          <img id="cropimg" alt="Card preview" draggable="false">
+          <span class="crop-tip">Drag to adjust</span>
+        </div>
+        <div class="crop-zoom">
+          <span aria-hidden="true">−</span>
+          <input type="range" id="cropzoom" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
+          <span aria-hidden="true">+</span>
+        </div>
+        <small class="hint">Looks good? Nothing to do. Your full poster appears on your project page.</small>
+      </div>
+    </div>
+
+    <p class="form-section optional">Optional <span>· nice to have</span></p>
 
     {% if mode == 'register' %}
     <label class="field">
@@ -51,50 +95,22 @@
       </select>
       <small class="hint">Preferences are kept while that group still has room; groups stay balanced.</small>
     </label>
-    {% else %}
-    <p class="hint">{{ s.email }} · {{ courses[s.course].code }} · Group {{ s.group_no }} (ask the TA to change these)</p>
     {% endif %}
 
-    <div class="field">
-      <label class="field-label" for="cover">Cover image {% if mode == 'register' %}<em class="req">required</em>{% endif %}</label>
-      <input id="cover" type="file" name="cover" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" {% if mode == 'register' %}required{% endif %}>
-      {% if mode == 'edit' %}
-      <div class="crop-current" id="cropcurrent">
-        <img src="{{ url_for('uploads', fname=s.cover) }}" alt="Current cover">
-        <span class="hint">Current cover. Choose a new file above to replace it.</span>
-      </div>
-      {% endif %}
-      <div class="cropper" id="cropper" hidden>
-        <div class="crop-frame" id="cropframe">
-          <img id="cropimg" alt="Cover preview" draggable="false">
-          <span class="crop-tip">Drag to move</span>
-        </div>
-        <div class="crop-zoom">
-          <span aria-hidden="true">−</span>
-          <input type="range" id="cropzoom" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
-          <span aria-hidden="true">+</span>
-        </div>
-        <small class="hint ok">This frame is exactly what appears on your card on the main page.</small>
-      </div>
-      <small class="hint">The first impression on the main page. PNG or JPG. After choosing, drag and zoom to crop it.
-        {% if mode == 'edit' %}Leave empty to keep the current one.{% endif %}</small>
-    </div>
-
     <label class="field">
-      <span>Short comment under the cover <em class="opt">optional</em> <em class="hint" data-counter-for="caption"></em></span>
+      <span>Short comment <em class="hint" data-counter-for="caption"></em></span>
       <textarea id="caption" name="caption" rows="2" data-max-words="{{ max_caption }}"
-                placeholder="One or two sentences to catch people's eye">{{ form.caption or '' }}</textarea>
+                placeholder="One line to catch people's eye">{{ form.caption or '' }}</textarea>
     </label>
 
     <label class="field">
-      <span>Project intro <em class="req">required</em> <em class="hint" data-counter-for="intro"></em></span>
-      <textarea id="intro" name="intro" rows="6" required data-max-words="{{ max_intro }}"
+      <span>Project intro <em class="hint" data-counter-for="intro"></em></span>
+      <textarea id="intro" name="intro" rows="5" data-max-words="{{ max_intro }}"
                 placeholder="What problem does your agent solve, how did you design it, and what did you find?">{{ form.intro or '' }}</textarea>
-      <small class="hint">Shown at the top of your project page, before the video. Up to {{ max_intro }} words.</small>
     </label>
 
     <label class="field">
-      <span>Intro video <em class="opt">optional</em></span>
+      <span>Intro video</span>
       <input id="video" type="file" name="video" accept=".mp4,.webm,.mov,.m4v,video/*" data-max-mb="{{ max_video_mb }}">
       <small id="videomsg" class="hint">About 1 minute, max {{ max_video_mb }} MB. MP4 works everywhere.</small>
       {% if mode == 'edit' and s.video %}
@@ -102,22 +118,14 @@
       {% endif %}
     </label>
 
+    {% if mode == 'edit' and s.poster_caption %}
     <label class="field">
-      <span>Poster <em class="opt">optional</em></span>
-      <input type="file" name="poster" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
-      <small class="hint">One file: PDF or PNG.</small>
-      {% if mode == 'edit' and s.poster %}
-      <label class="check"><input type="checkbox" name="remove_poster" value="1"> Remove current poster</label>
-      {% endif %}
+      <span>Comment under the poster <em class="hint" data-counter-for="poster_caption"></em></span>
+      <textarea id="poster_caption" name="poster_caption" rows="2" data-max-words="{{ max_caption }}">{{ form.poster_caption or '' }}</textarea>
     </label>
+    {% endif %}
 
-    <label class="field">
-      <span>Comment under the poster <em class="opt">optional</em> <em class="hint" data-counter-for="poster_caption"></em></span>
-      <textarea id="poster_caption" name="poster_caption" rows="2" data-max-words="{{ max_caption }}"
-                placeholder="A short note about your poster">{{ form.poster_caption or '' }}</textarea>
-    </label>
-
-    <button class="btn primary" type="submit">{{ 'Register' if mode == 'register' else 'Save' }}</button>
+    <button class="btn primary" type="submit">{{ 'Create my project' if mode == 'register' else 'Save' }}</button>
   </form>
 
   {% if mode == 'register' %}

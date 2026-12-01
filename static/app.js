@@ -58,41 +58,42 @@
     upd();
   });
 
-  // ---- form: check video file size before uploading
-  const video = document.getElementById('video');
-  if (video) {
-    const msg = document.getElementById('videomsg');
-    const base = msg.textContent;
-    const maxMb = +video.dataset.maxMb;
-    video.addEventListener('change', () => {
-      video.setCustomValidity('');
-      msg.textContent = base; msg.className = 'hint';
-      const f = video.files[0];
+  // ---- form: check file sizes (poster, video) before uploading
+  document.querySelectorAll('input[type=file][data-max-mb]').forEach(input => {
+    const msg = document.getElementById(input.id + 'msg');
+    const base = msg ? msg.textContent : '';
+    const maxMb = +input.dataset.maxMb;
+    const what = input.id === 'poster' ? 'Poster' : 'Video';
+    input.addEventListener('change', () => {
+      input.setCustomValidity('');
+      if (msg) { msg.textContent = base; msg.classList.remove('bad', 'ok'); }
+      const f = input.files[0];
       if (!f) return;
       const mb = f.size / (1024 * 1024);
       if (mb > maxMb) {
-        video.setCustomValidity(`Video must be ${maxMb} MB or smaller.`);
-        msg.textContent = `This video is ${mb.toFixed(0)} MB. The limit is ${maxMb} MB; please compress it.`;
-        msg.className = 'hint bad';
-        video.reportValidity();
-      } else {
-        msg.textContent = `${mb.toFixed(1)} MB ✓`;
-        msg.className = 'hint ok';
+        input.setCustomValidity(`${what} must be ${maxMb} MB or smaller.`);
+        if (msg) { msg.textContent = `This file is ${mb.toFixed(0)} MB. The limit is ${maxMb} MB; please make it smaller.`; msg.classList.add('bad'); }
+        input.reportValidity();
+      } else if (msg && what === 'Video') {
+        msg.textContent = `${mb.toFixed(1)} MB ✓`; msg.classList.add('ok');
       }
     });
-  }
+  });
 
-  // ---- form: cover preview + crop to the card shape (16:10)
-  const coverInput = document.getElementById('cover');
+  // ---- form: poster upload + crop of it for the card on the main page (16:10)
+  const posterInput = document.getElementById('poster');
+  const coverOut = document.getElementById('cover');   // hidden input that carries the card crop
   const cropper = document.getElementById('cropper');
-  if (coverInput && cropper) {
+  if (posterInput && coverOut && cropper) {
     const frame = document.getElementById('cropframe');
     const img = document.getElementById('cropimg');
     const zoomEl = document.getElementById('cropzoom');
     const current = document.getElementById('cropcurrent');
+    const drop = document.getElementById('posterdrop');
+    const nameEl = document.getElementById('postername');
     const OUT_W = 1600, OUT_H = 1000;
     let st = null;          // {w, h, zoom, cx, cy}: natural size, zoom, crop centre in image px
-    let dirty = false, timer = null, original = null;
+    let dirty = false, timer = null;
 
     const geom = () => {
       const W = frame.clientWidth, H = frame.clientHeight;
@@ -120,22 +121,25 @@
         try {
           const dt = new DataTransfer();
           dt.items.add(new File([blob], 'cover.jpg', { type: 'image/jpeg' }));
-          coverInput.files = dt.files;   // the cropped image is what gets uploaded
-        } catch (e) { /* very old browser: the original file is uploaded */ }
+          coverOut.files = dt.files;   // the crop goes up as the card picture
+        } catch (e) { /* very old browser: the server uses the poster itself */ }
         dirty = false;
         resolve();
       }, 'image/jpeg', 0.88);
     });
     const changed = () => { dirty = true; clearTimeout(timer); timer = setTimeout(exportCrop, 300); };
 
-    coverInput.addEventListener('change', () => {
-      const f = coverInput.files[0];
-      if (!f || f === original) return;      // ignore our own replacement of the file
-      if (!f.type.startsWith('image/')) return;
-      original = f;
+    posterInput.addEventListener('change', () => {
+      const f = posterInput.files[0];
+      try { coverOut.value = ''; } catch (e) { /* ignore */ }
+      if (!f || !f.type.startsWith('image/')) return;
+      if (nameEl) nameEl.textContent = f.name;
+      if (drop) drop.classList.add('has-file');
       const url = URL.createObjectURL(f);
       img.onload = () => {
-        st = { w: img.naturalWidth, h: img.naturalHeight, zoom: 1, cx: img.naturalWidth / 2, cy: img.naturalHeight / 2 };
+        const w = img.naturalWidth, h = img.naturalHeight;
+        // tall posters: start at the top, where the title usually is
+        st = { w, h, zoom: 1, cx: w / 2, cy: h / w > OUT_H / OUT_W ? 0 : h / 2 };
         zoomEl.value = 1;
         cropper.hidden = false;
         if (current) current.hidden = true;
@@ -172,11 +176,11 @@
     window.addEventListener('resize', layout);
 
     // make sure the latest crop is in the input before the form is sent
-    coverInput.form.addEventListener('submit', e => {
+    posterInput.form.addEventListener('submit', e => {
       if (!dirty) return;
       e.preventDefault();
       clearTimeout(timer);
-      exportCrop().then(() => coverInput.form.requestSubmit());
+      exportCrop().then(() => posterInput.form.requestSubmit());
     });
   }
 
@@ -232,6 +236,7 @@
   // ---- results page: reveal 3rd, then 2nd, then (after a pause) 1st with fireworks; then grow the bars
   const podium = document.getElementById('podium');
   const ranking = document.getElementById('ranking');
+  const picks = [...document.querySelectorAll('.picks')];
   if (ranking && ranking.querySelector('.bar')) {
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const timers = [];
@@ -240,6 +245,7 @@
       timers.splice(0).forEach(clearTimeout);
       if (reduce) { if (podium) fireworks(); return; }
       ranking.classList.add('pre');
+      picks.forEach(p => p.classList.add('pre'));
       let t = 400;
       if (podium) {
         podium.classList.add('pre');
@@ -258,11 +264,111 @@
           t += 1400;
         }
       }
-      at(t, () => ranking.classList.remove('pre'));
+      at(t, () => { ranking.classList.remove('pre'); picks.forEach(p => p.classList.remove('pre')); });
     };
     play();
     const replay = document.getElementById('replay');
     if (replay) replay.addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); play(); });
+  }
+
+  // ---- short guided tour right after registering (5 steps, across 3 pages; state lives in ?tour=N)
+  const tourEl = document.getElementById('tour');
+  if (tourEl) {
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const home = tourEl.dataset.home || '/';
+    const raw = tourEl.dataset.step;
+    history.replaceState(null, '', location.pathname + location.hash);  // a refresh won't restart it
+    const go = url => { document.body.classList.add('tour-leaving'); setTimeout(() => { location.href = url; }, reduce ? 0 : 220); };
+
+    if (raw === 'done') {
+      const t = document.createElement('div');
+      t.className = 'tour-toast'; t.textContent = "You're all set ✨";
+      document.body.appendChild(t);
+      requestAnimationFrame(() => t.classList.add('in'));
+      setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 500); }, 2400);
+    } else {
+      const TOTAL = 5;
+      const vb = document.querySelector('[data-tour=vote]');
+      const card = document.querySelector('.card[data-num]:not([data-mine])') || document.querySelector('.card[data-num]');
+      let voteText = '';
+      if (vb) {
+        const left = +vb.dataset.left, total = +vb.dataset.total, pts = +vb.dataset.points;
+        const worth = pts > 1 ? `, each worth ${pts} points` : '';
+        voteText = vb.dataset.open === '1'
+          ? `Scroll down on any project to find Vote. You have <b>${left} of ${total} votes</b> left${worth}; these bars count them. No need to vote now.`
+          : `Scroll down on any project to find Vote. It opens in class, and you'll have <b>${total} votes</b>${worth}. These bars count them.`;
+      }
+      const mine = tourEl.dataset.mine === '1';
+      const steps = {
+        1: mine && { el: document.querySelector('[data-tour=code]'), kicker: 'Welcome aboard 🎉', title: 'Your login code',
+             body: `Yours is <b class="tour-code">${tourEl.dataset.code}</b>. On a new phone or laptop, log in with your email and this code. It always lives here, on your page.` },
+        2: mine && { el: document.querySelector('[data-tour=edit]'), title: 'Change anything, anytime',
+             body: 'Update your poster, intro or video whenever you like.' },
+        3: mine && { el: document.querySelector('[data-tour=back]'), title: 'See every poster', fixed: true,
+             body: 'Tap here anytime to go back to all projects.', next: () => go(home + '?tour=4') },
+        4: card && { el: card, title: 'Open a poster', body: 'Tap any card to see the whole project.',
+             next: () => go(card.getAttribute('href') + '?tour=5') },
+        5: vb && { el: vb, title: 'Vote at the bottom', body: voteText, last: true, next: () => go(home + '?tour=done') },
+      };
+      let n = parseInt(raw, 10) || 1;
+      if (steps[n] && steps[n].el) {
+        const block = document.createElement('div'); block.className = 'tour-block';
+        const hole = document.createElement('div'); hole.className = 'tour-hole';
+        const box = document.createElement('div'); box.className = 'tour-card';
+        box.setAttribute('role', 'dialog'); box.setAttribute('aria-live', 'polite');
+        box.innerHTML = `<div class="tour-dots">${'<i></i>'.repeat(TOTAL)}</div>
+          <div class="tour-content"><p class="tour-kicker"></p><h3 class="tour-title"></h3><p class="tour-body"></p></div>
+          <div class="tour-actions"><button type="button" class="tour-skip">Skip</button><button type="button" class="tour-next">Next</button></div>`;
+        document.body.append(block, hole, box);
+        const $ = sel => box.querySelector(sel);
+        let target = null, active = true;
+
+        const place = () => {
+          if (!active || !target) return;
+          const r = target.getBoundingClientRect(), pad = 8;
+          hole.style.transform = `translate(${r.left - pad}px, ${r.top - pad}px)`;
+          hole.style.width = r.width + 2 * pad + 'px';
+          hole.style.height = r.height + 2 * pad + 'px';
+          // keep the card clear of the highlighted spot
+          box.classList.toggle('top', r.bottom > innerHeight - box.offsetHeight - 40 && r.top > box.offsetHeight + 90);
+          requestAnimationFrame(place);
+        };
+        const show = k => {
+          const s = steps[k];
+          if (!s || !s.el) { end(); return; }
+          n = k; target = s.el;
+          box.classList.add('swap');
+          setTimeout(() => {
+            $('.tour-kicker').textContent = s.kicker || '';
+            $('.tour-kicker').hidden = !s.kicker;
+            $('.tour-title').textContent = s.title;
+            $('.tour-body').innerHTML = s.body;
+            $('.tour-next').textContent = s.last ? 'Got it' : 'Next';
+            box.querySelectorAll('.tour-dots i').forEach((d, i) => { d.className = i + 1 < k ? 'past' : i + 1 === k ? 'on' : ''; });
+            box.classList.remove('swap');
+          }, box.classList.contains('in') && !reduce ? 160 : 0);
+          if (!s.fixed) target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+        };
+        const next = () => { const s = steps[n]; if (s.next) s.next(); else show(n + 1); };
+        const end = () => {
+          active = false;
+          [block, hole, box].forEach(e => e.classList.add('out'));
+          setTimeout(() => [block, hole, box].forEach(e => e.remove()), 350);
+        };
+        $('.tour-next').addEventListener('click', next);
+        $('.tour-skip').addEventListener('click', end);
+        document.addEventListener('keydown', e => {
+          if (!active) return;
+          if (e.key === 'Escape') end();
+          else if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); next(); }
+        });
+        // a short pause so the page settles (and on step 5 you see it scroll down to the vote button)
+        setTimeout(() => {
+          show(n);
+          requestAnimationFrame(() => { hole.classList.add('in'); box.classList.add('in'); block.classList.add('in'); place(); });
+        }, n === 5 || n === 4 ? 450 : 250);
+      }
+    }
   }
 
   // a page restored from the back/forward cache may show old vote marks: refresh it

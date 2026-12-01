@@ -39,7 +39,7 @@
     <div class="step">
       <span class="medal" aria-hidden="true">{{ ['🥇','🥈','🥉'][place.rank - 1] }}</span>
       <span class="step-label">{{ ['1st','2nd','3rd'][place.rank - 1] }}{% if many %} · tie{% endif %}</span>
-      <span class="step-votes">{{ place['items'][0].votes }} votes</span>
+      <span class="step-votes">{{ place['items'][0].points }} point{{ '' if place['items'][0].points == 1 else 's' }}</span>
     </div>
   </div>
   {% endfor %}
@@ -47,18 +47,31 @@
 <div class="replay-row"><button type="button" class="replay" id="replay">↻ Replay the reveal</button></div>
 {% endif %}
 
+{% for p in picks if p.chosen %}
+<section class="picks" id="picks">
+  <p class="picks-kicker">⭐ Special picks</p>
+  <h2>{{ p.voter.name }} voted for</h2>
+  <p class="picks-sub">{{ p.total }} votes, each worth {{ p.points }} points</p>
+  <div class="picks-row">
+    {% for c in p.chosen %}
+    <a class="pick" href="{{ url_for('project', sid=c.id) }}"><b>{{ c.id|num }}</b> {{ c.title }}<small>{{ c.name }}</small></a>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+
 <section class="res-chart" id="ranking">
-  <h2>Full ranking</h2>
+  <h2>Full ranking <small>by points</small></h2>
   <ol class="bars">
     {% for r in items %}
-    <li title="{{ r.id|num }} {{ r.title }} by {{ r.name }}: {{ r.votes }} vote{{ '' if r.votes == 1 else 's' }}">
-      <span class="rank">{% if r.votes and r.rank <= 3 %}{{ ['🥇','🥈','🥉'][r.rank - 1] }}{% else %}{{ r.rank }}{% endif %}</span>
+    <li title="{{ r.id|num }} {{ r.title }} by {{ r.name }}: {{ r.points }} points from {{ r.votes }} vote{{ '' if r.votes == 1 else 's' }}">
+      <span class="rank">{% if r.points and r.rank <= 3 %}{{ ['🥇','🥈','🥉'][r.rank - 1] }}{% else %}{{ r.rank }}{% endif %}</span>
       <img class="bar-thumb" src="{{ url_for('uploads', fname=r.cover) }}" alt="" loading="lazy">
       <a class="bar-label" href="{{ url_for('project', sid=r.id) }}"><b>{{ r.id|num }}</b> {{ r.title }} <span>{{ r.name }}</span>
         <span class="badge c{{ r.course }}">{{ r.course }}</span></a>
       <span class="bar-row">
         <span class="bar" style="width: calc((100% - 40px) * {{ '%.3f' % (r.pct / 100) }}); --i: {{ loop.index0 }}"></span>
-        <span class="bar-val">{{ r.votes }}</span>
+        <span class="bar-val">{{ r.points }}</span>
       </span>
     </li>
     {% else %}

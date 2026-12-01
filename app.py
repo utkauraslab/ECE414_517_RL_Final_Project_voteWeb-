@@ -8,6 +8,7 @@ import os
 import random
 import re
 import secrets
+import shutil
 import socket
 import sqlite3
 import threading
@@ -31,16 +32,19 @@ VOTES_PER_STUDENT = int(os.environ.get("VOTES_PER_STUDENT", "8"))
 MAX_TITLE_WORDS = 20
 MAX_CAPTION_WORDS = 30
 MAX_INTRO_WORDS = 120
+MAX_POSTER_MB = 30
 MAX_UPLOAD_MB = 95  # Cloudflare's free tunnel accepts at most 100 MB per request
 
 COURSES = {
     "414": {"code": "ECE 414", "name": "Intro to Reinforcement Learning", "level": "Undergraduate"},
     "517": {"code": "ECE 517", "name": "Reinforcement Learning", "level": "Graduate"},
 }
+# The poster (an image) is required. The card picture on the main page ("cover") is a crop of it,
+# made in the browser. Older entries may still have a PDF poster; those keep working.
 ALLOWED = {
     "cover": {"png", "jpg", "jpeg", "webp"},
     "video": {"mp4", "webm", "mov", "m4v"},
-    "poster": {"pdf", "png", "jpg", "jpeg"},
+    "poster": {"png", "jpg", "jpeg", "webp"},
 }
 # login = registered email + a 2-character code: one number and one letter, e.g. "7K"
 CODE_DIGITS = "23456789"
@@ -101,6 +105,8 @@ CREATE TABLE IF NOT EXISTS students (
     poster      TEXT,
     poster_caption TEXT NOT NULL DEFAULT '',
     login_key   TEXT NOT NULL,
+    max_votes   INTEGER,                    -- NULL = VOTES_PER_STUDENT
+    vote_points INTEGER NOT NULL DEFAULT 1, -- points each of this student's votes is worth
     created_at  TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS votes (
@@ -122,6 +128,10 @@ def init_db():
     for col in ("caption", "intro", "poster_caption"):
         if col not in have:
             con.execute(f"ALTER TABLE students ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+    if "max_votes" not in have:
+        con.execute("ALTER TABLE students ADD COLUMN max_votes INTEGER")
+    if "vote_points" not in have:
+        con.execute("ALTER TABLE students ADD COLUMN vote_points INTEGER NOT NULL DEFAULT 1")
     for k, v in {"current_group": "0", "voting_open": "1", "results_public": "0"}.items():
         con.execute("INSERT OR IGNORE INTO settings VALUES (?, ?)", (k, v))
     con.commit()
@@ -209,18 +219,31 @@ def save_upload(fs, kind):
         return None
     ext = fs.filename.rsplit(".", 1)[-1].lower() if "." in fs.filename else ""
     if ext not in ALLOWED[kind]:
-        nice = {"cover": "Cover image", "video": "Video", "poster": "Poster"}[kind]
+        if kind == "poster":
+            raise UploadError("Your poster must be an image (PNG or JPG). Have a PDF? Export it as PNG first.")
+        nice = {"cover": "Card picture", "video": "Video"}[kind]
         raise UploadError(f"{nice} must be one of: {', '.join(sorted(ALLOWED[kind]))}.")
     name = f"{kind}_{uuid.uuid4().hex[:16]}.{ext}"
     path = os.path.join(UPLOAD_DIR, name)
     fs.save(path)
-    if kind == "video":
-        size_mb = os.path.getsize(path) / (1024 * 1024)
-        if size_mb > MAX_VIDEO_MB:
-            os.remove(path)
-            raise UploadError(f"Your video is {size_mb:.0f} MB. The limit is {MAX_VIDEO_MB} MB; "
-                              "please export it at a lower resolution or compress it.")
+    size_mb = os.path.getsize(path) / (1024 * 1024)
+    if kind == "video" and size_mb > MAX_VIDEO_MB:
+        os.remove(path)
+        raise UploadError(f"Your video is {size_mb:.0f} MB. The limit is {MAX_VIDEO_MB} MB; "
+                          "please export it at a lower resolution or compress it.")
+    if kind == "poster" and size_mb > MAX_POSTER_MB:
+        os.remove(path)
+        raise UploadError(f"Your poster is {size_mb:.0f} MB. The limit is {MAX_POSTER_MB} MB; "
+                          "please export it as JPG or at a smaller size.")
     return name
+
+
+def copy_upload(name, kind):
+    """Copy an uploaded file under a new name (used when no card crop came with the poster)."""
+    ext = name.rsplit(".", 1)[-1]
+    new = f"{kind}_{uuid.uuid4().hex[:16]}.{ext}"
+    shutil.copyfile(os.path.join(UPLOAD_DIR, name), os.path.join(UPLOAD_DIR, new))
+    return new
 
 
 def remove_file(name):
@@ -286,12 +309,27 @@ def my_votes():
     return g.my_votes
 
 
+def quota(student):
+    """(number of votes, points per vote) for a student. Most students: 8 votes x 1 point."""
+    if student is None:
+        return VOTES_PER_STUDENT, 1
+    return student["max_votes"] or VOTES_PER_STUDENT, student["vote_points"] or 1
+
+
+def missing_required(student):
+    """Required items an older entry doesn't have yet (the poster became required later)."""
+    return [] if student is None or student["poster"] else ["poster"]
+
+
 @app.context_processor
 def _inject():
-    return {"me": current_user(), "is_admin": is_admin(), "state": get_state(),
-            "courses": COURSES, "num_groups": NUM_GROUPS, "votes_total": VOTES_PER_STUDENT,
-            "my_votes": my_votes(), "max_words": MAX_TITLE_WORDS,
-            "max_caption": MAX_CAPTION_WORDS, "max_intro": MAX_INTRO_WORDS, "max_video_mb": MAX_VIDEO_MB}
+    me = current_user()
+    total, points = quota(me)
+    return {"me": me, "is_admin": is_admin(), "state": get_state(),
+            "courses": COURSES, "num_groups": NUM_GROUPS, "votes_total": total, "vote_points": points,
+            "my_votes": my_votes(), "missing": missing_required(me), "max_words": MAX_TITLE_WORDS,
+            "max_caption": MAX_CAPTION_WORDS, "max_intro": MAX_INTRO_WORDS, "max_video_mb": MAX_VIDEO_MB,
+            "max_poster_mb": MAX_POSTER_MB}
 
 
 @app.template_filter("num")
@@ -331,17 +369,18 @@ def parse_common(form):
         errors.append("Project name is too long.")
     extra = {
         "caption": " ".join(form.get("caption", "").split()),
-        "poster_caption": " ".join(form.get("poster_caption", "").split()),
         # keep the student's line breaks in the intro, drop extra blank lines
         "intro": re.sub(r"\n{3,}", "\n\n", "\n".join(" ".join(l.split()) for l in form.get("intro", "").splitlines())).strip(),
     }
+    # the separate poster comment is no longer on the form; it is only shown (and saved)
+    # for older entries that already have one, so never wipe it when the field is absent
+    if "poster_caption" in form:
+        extra["poster_caption"] = " ".join(form.get("poster_caption", "").split())
+        if len(extra["poster_caption"].split()) > MAX_CAPTION_WORDS or len(extra["poster_caption"]) > 300:
+            errors.append(f"The comment under the poster must be {MAX_CAPTION_WORDS} words or fewer.")
     if len(extra["caption"].split()) > MAX_CAPTION_WORDS or len(extra["caption"]) > 300:
-        errors.append(f"The comment under the cover must be {MAX_CAPTION_WORDS} words or fewer.")
-    if len(extra["poster_caption"].split()) > MAX_CAPTION_WORDS or len(extra["poster_caption"]) > 300:
-        errors.append(f"The comment under the poster must be {MAX_CAPTION_WORDS} words or fewer.")
-    if not extra["intro"]:
-        errors.append("Please write a short intro for your project.")
-    elif len(extra["intro"].split()) > MAX_INTRO_WORDS or len(extra["intro"]) > 1500:
+        errors.append(f"The short comment must be {MAX_CAPTION_WORDS} words or fewer.")
+    if len(extra["intro"].split()) > MAX_INTRO_WORDS or len(extra["intro"]) > 1500:
         errors.append(f"The intro must be {MAX_INTRO_WORDS} words or fewer.")
     return name, title, extra, errors
 
@@ -385,18 +424,19 @@ def vote(sid):
     if not get_state()["voting_open"]:
         flash("Voting is closed.", "error")
         return redirect(url_for("project", sid=sid) + "#vote")
+    total, _points = quota(me)
     with assign_lock:
         used = my_votes()
         if sid in used:
             flash(f"You already voted for {_num(sid)}.", "error")
-        elif len(used) >= VOTES_PER_STUDENT:
-            flash(f"You've used all {VOTES_PER_STUDENT} votes.", "error")
+        elif len(used) >= total:
+            flash(f"You've used all {total} votes.", "error")
         else:
             con.execute("INSERT OR IGNORE INTO votes (voter_id, target_id) VALUES (?, ?)", (me["id"], sid))
             con.commit()
             session["celebrate"] = sid  # fireworks on the next page load
-            left = VOTES_PER_STUDENT - len(used) - 1
-            flash(f"Voted for {_num(sid)}! " + (f"{left} vote(s) left. Please use all {VOTES_PER_STUDENT}."
+            left = total - len(used) - 1
+            flash(f"Voted for {_num(sid)}! " + (f"{left} vote(s) left. Please use all {total}."
                                                 if left else "All votes used. Thank you!"), "ok")
     g.pop("my_votes", None)
     return redirect(url_for("project", sid=sid) + "#vote")
@@ -421,17 +461,19 @@ def register():
             errors.append("Please enter a valid email.")
         if course not in COURSES:
             errors.append("Please choose ECE 414 or ECE 517.")
-        cover_fs = request.files.get("cover")
-        if cover_fs is None or not cover_fs.filename:
-            errors.append("Please upload a cover image.")
+        poster_fs = request.files.get("poster")
+        if poster_fs is None or not poster_fs.filename:
+            errors.append("Please upload your poster.")
         if not errors and db().execute("SELECT 1 FROM students WHERE email = ?", (email,)).fetchone():
             errors.append("This email is already registered. Use “Log in” instead.")
 
         files = {}
         if not errors:
             try:
-                for kind in ("cover", "video", "poster"):
+                for kind in ("poster", "cover", "video"):
                     files[kind] = save_upload(request.files.get(kind), kind)
+                if not files["cover"]:  # no crop from the browser: use the poster itself on the card
+                    files["cover"] = copy_upload(files["poster"], "cover")
             except UploadError as e:
                 errors.append(str(e))
                 for n in files.values():
@@ -448,7 +490,7 @@ def register():
                         "cover, caption, intro, video, poster, poster_caption, login_key) "
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (name, email, course, title, grp, pref, files["cover"], extra["caption"], extra["intro"],
-                         files["video"], files["poster"], extra["poster_caption"], key))
+                         files["video"], files["poster"], extra.get("poster_caption", ""), key))
                     con.commit()
                 except sqlite3.IntegrityError:
                     for n in files.values():
@@ -459,7 +501,7 @@ def register():
                 session.permanent = True
                 session["sid"] = cur.lastrowid
                 flash(f"Welcome! You are {_num(cur.lastrowid)} in Group {grp}.", "ok")
-                return redirect(url_for("project", sid=cur.lastrowid))
+                return redirect(url_for("project", sid=cur.lastrowid, tour=1))  # short guided tour
         for e in errors:
             flash(e, "error")
     return render_template("form.html", mode="register", form=form)
@@ -473,11 +515,16 @@ def edit():
     form = request.form if request.method == "POST" else dict(me)
     if request.method == "POST":
         name, title, extra, errors = parse_common(request.form)
+        has_new_poster = bool(request.files.get("poster") and request.files["poster"].filename)
+        if not me["poster"] and not has_new_poster:
+            errors.append("Please add your poster. It's now required for every project.")
         new = {}
         if not errors:
             try:
-                for kind in ("cover", "video", "poster"):
+                for kind in ("poster", "cover", "video"):
                     new[kind] = save_upload(request.files.get(kind), kind)
+                if new["poster"] and not new["cover"]:  # no crop from the browser: card uses the poster
+                    new["cover"] = copy_upload(new["poster"], "cover")
             except UploadError as e:
                 errors.append(str(e))
                 for n in new.values():
@@ -485,11 +532,11 @@ def edit():
         if not errors:
             vals = {"name": name, "title": title, **extra}
             old_files = []
-            for kind in ("cover", "video", "poster"):
+            for kind in ("poster", "cover", "video"):
                 if new.get(kind):
                     vals[kind] = new[kind]
                     old_files.append(me[kind])
-                elif kind != "cover" and request.form.get(f"remove_{kind}"):
+                elif kind == "video" and request.form.get("remove_video"):
                     vals[kind] = None
                     old_files.append(me[kind])
             sets = ", ".join(f"{k} = ?" for k in vals)
@@ -540,23 +587,41 @@ def results():
         flash("Results will appear here after voting ends.", "error")
         return redirect(url_for("index"))
     con = db()
-    rows = con.execute(
-        "SELECT s.id, s.name, s.title, s.course, s.cover, COUNT(v.voter_id) AS votes FROM students s "
-        "LEFT JOIN votes v ON v.target_id = s.id GROUP BY s.id ORDER BY votes DESC, s.id").fetchall()
-    # one ranking for everyone (414 and 517 together)
-    top = max([r["votes"] for r in rows] + [1])
+    rows = tally(con)
+    # one ranking for everyone (414 and 517 together), by points
+    top = max([r["points"] for r in rows] + [1])
     items, rank, prev = [], 0, None
     for i, r in enumerate(rows):
-        if r["votes"] != prev:  # ties share a rank
-            rank, prev = i + 1, r["votes"]
-        items.append({**dict(r), "rank": rank, "pct": 100 * r["votes"] / top})
+        if r["points"] != prev:  # ties share a rank
+            rank, prev = i + 1, r["points"]
+        items.append({**dict(r), "rank": rank, "pct": 100 * r["points"] / top})
     # podium: places 1-3 (ties share a step), shown left-to-right as 2nd, 1st, 3rd
     podium = [{"rank": rk, "items": [it for it in items if it["rank"] == rk]}
-              for rk in (2, 1, 3) if any(it["rank"] == rk and it["votes"] > 0 for it in items)]
+              for rk in (2, 1, 3) if any(it["rank"] == rk and it["points"] > 0 for it in items)]
     voters = con.execute("SELECT COUNT(DISTINCT voter_id) FROM votes").fetchone()[0]
     total = con.execute("SELECT COUNT(*) FROM votes").fetchone()[0]
     return render_template("results.html", items=items, podium=podium, voters=voters, total=total,
-                           preview=not st["results_public"])
+                           picks=special_picks(con), preview=not st["results_public"])
+
+
+def tally(con):
+    """Every project with its vote count and points (a vote is worth its voter's vote_points)."""
+    return con.execute(
+        "SELECT s.*, COUNT(v.voter_id) AS votes, COALESCE(SUM(vs.vote_points), 0) AS points "
+        "FROM students s LEFT JOIN votes v ON v.target_id = s.id LEFT JOIN students vs ON vs.id = v.voter_id "
+        "GROUP BY s.id ORDER BY points DESC, s.id").fetchall()
+
+
+def special_picks(con):
+    """Voters with a special quota (e.g. 3 votes worth 2 points each) and the projects they chose."""
+    out = []
+    for vr in con.execute("SELECT * FROM students WHERE max_votes IS NOT NULL OR vote_points > 1 ORDER BY id"):
+        chosen = con.execute(
+            "SELECT s.id, s.title, s.name FROM votes v JOIN students s ON s.id = v.target_id "
+            "WHERE v.voter_id = ? ORDER BY v.created_at, s.id", (vr["id"],)).fetchall()
+        total, points = quota(vr)
+        out.append({"voter": vr, "total": total, "points": points, "chosen": chosen})
+    return out
 
 
 @app.route("/api/state")
@@ -578,15 +643,14 @@ def admin():
         return render_template("admin_login.html")
 
     con = db()
-    results = con.execute(
-        "SELECT s.*, COUNT(v.voter_id) AS votes FROM students s "
-        "LEFT JOIN votes v ON v.target_id = s.id GROUP BY s.id ORDER BY votes DESC, s.id").fetchall()
-    roster = con.execute(
+    roster = [dict(r) for r in con.execute(
         "SELECT s.*, (SELECT COUNT(*) FROM votes WHERE voter_id = s.id) AS used "
-        "FROM students s ORDER BY s.group_no, s.id").fetchall()
-    done = sum(1 for r in roster if r["used"] >= VOTES_PER_STUDENT)
-    started = sum(1 for r in roster if 0 < r["used"] < VOTES_PER_STUDENT)
-    return render_template("admin.html", results=results, roster=roster,
+        "FROM students s ORDER BY s.group_no, s.id")]
+    for r in roster:
+        r["quota"], r["points_each"] = quota(r)
+    done = sum(1 for r in roster if r["used"] >= r["quota"])
+    started = sum(1 for r in roster if 0 < r["used"] < r["quota"])
+    return render_template("admin.html", results=tally(con), roster=roster, picks=special_picks(con),
                            counts=group_counts(con), done=done, started=started)
 
 
@@ -645,18 +709,20 @@ def admin_delete():
 @admin_required
 def admin_export():
     con = db()
+    points = {r["id"]: (r["votes"], r["points"]) for r in tally(con)}
     rows = con.execute(
-        "SELECT s.id, s.name, s.email, s.course, s.group_no, s.title, "
-        "(SELECT COUNT(*) FROM votes WHERE target_id = s.id) AS votes_received, "
-        "(SELECT COUNT(*) FROM votes WHERE voter_id = s.id) AS votes_used, "
+        "SELECT s.*, (SELECT COUNT(*) FROM votes WHERE voter_id = s.id) AS used, "
         "(SELECT GROUP_CONCAT(target_id, ' ') FROM votes WHERE voter_id = s.id) AS voted_for "
-        "FROM students s ORDER BY votes_received DESC, s.id").fetchall()
+        "FROM students s").fetchall()
+    rows = sorted(rows, key=lambda r: (-points[r["id"]][1], r["id"]))
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["number", "name", "email", "course", "group", "project",
-                "votes_received", f"votes_used_of_{VOTES_PER_STUDENT}", "voted_for"])
+    w.writerow(["number", "name", "email", "course", "group", "project", "points", "votes_received",
+                "votes_used", "votes_allowed", "points_per_vote", "voted_for"])
     for r in rows:
-        w.writerow(list(r))
+        total, each = quota(r)
+        w.writerow([r["id"], r["name"], r["email"], r["course"], r["group_no"], r["title"],
+                    points[r["id"]][1], points[r["id"]][0], r["used"], total, each, r["voted_for"] or ""])
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=rl_showcase_results.csv"})
 
