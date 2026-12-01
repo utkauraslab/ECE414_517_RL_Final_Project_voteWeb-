@@ -3,3 +3,4 @@ data/
 __pycache__/
 *.pyc
 logs/
+TA_PRIVATE_NOTES.md
