@@ -31,6 +31,11 @@ and a QR page (`/admin/qr`) to show on the projector. Keep the window open and t
 press Ctrl+C to stop. The link changes each time the script is restarted, but the data in `data/` stays.
 Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB limit.
 
+**Staying online for a long time:** `./keepalive.sh 48` watches the site for 48 hours. If the website stops
+answering it is restarted (same link), and the laptop is kept awake even with the lid closed. It never restarts
+the Cloudflare quick tunnel, because that would change the link; if the tunnel ends, it shows a desktop
+notification. `./stop_class.sh` stops the watchdog too. `./show_info.sh` prints the status and current links.
+
 ## How it works
 
 **Students**

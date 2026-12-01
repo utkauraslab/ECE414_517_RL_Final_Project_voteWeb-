@@ -6,6 +6,11 @@ if [ -f logs/showcase.pid ] && kill -0 "$(cat logs/showcase.pid)" 2>/dev/null; t
 else
   echo "Status:        NOT running  ->  start it with ./start_class.sh"
 fi
+if [ -f logs/keepalive.pid ] && kill -0 "$(cat logs/keepalive.pid)" 2>/dev/null; then
+  echo "Keepalive:     ON (restarts the website if it stops, same link; laptop stays awake; logs/keepalive.log)"
+else
+  echo "Keepalive:     off  ->  ./keepalive.sh 48"
+fi
 URL=$(cat data/public_url.txt 2>/dev/null)
 echo "Student link:  ${URL:-unknown (start the site first)}"
 echo "Admin link:    ${URL:+$URL/admin}"
