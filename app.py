@@ -225,14 +225,15 @@ def next_free_number(con):
 
 
 def pick_group(con, course, pref):
-    """Honor a preference while that group is under its fair share; otherwise
-    put the student in the smallest group, mixing 414/517 as evenly as possible."""
+    """Groups never differ by more than 1 student. A preference is honored only while that group
+    is one of the smallest; otherwise (and for "Random") the student goes to a smallest group,
+    mixing 414/517 as evenly as possible."""
     counts = group_counts(con)
     n_after = sum(c["total"] for c in counts.values()) + 1
     cap = math.ceil(max(EXPECTED_STUDENTS, n_after) / NUM_GROUPS)
-    if pref in counts and counts[pref]["total"] < cap:
-        return pref
     low = min(c["total"] for c in counts.values())
+    if pref in counts and counts[pref]["total"] < cap and counts[pref]["total"] <= low:
+        return pref
     cands = [n for n, c in counts.items() if c["total"] == low]
     low_course = min(counts[n][course] for n in cands)
     cands = [n for n in cands if counts[n][course] == low_course]
@@ -569,6 +570,9 @@ def register():
                 session.permanent = True
                 session["sid"] = new_id
                 session["email"] = email
+                if pref and grp != pref:
+                    flash(f"Group {pref} already had too many people, so to keep the groups balanced "
+                          f"you're in Group {grp}. Ask the TA if you really need Group {pref}.", "info")
                 flash(f"Welcome! You are {_num(new_id)} in Group {grp}.", "ok")
                 return redirect(url_for("project", sid=new_id, tour=1))  # short guided tour
         for e in errors:

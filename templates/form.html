@@ -103,7 +103,7 @@
         <option value="{{ n }}" {% if form.group_pref == n|string %}selected{% endif %}>I prefer Group {{ n }}</option>
         {% endfor %}
       </select>
-      <small class="hint">Preferences are kept while that group still has room; groups stay balanced.</small>
+      <small class="hint">If that group already has too many people, we'll put you in another group and let you know.</small>
     </label>
     {% endif %}
 

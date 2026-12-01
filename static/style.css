@@ -511,3 +511,5 @@ body.tour-leaving .tour-card { opacity: 0; transform: translate(-50%, 8px) scale
   .topbar-in:has(.chip.ta) .brand-text small { display: none; }
   .topbar-in:has(.chip.ta) .chip { padding: 5px 10px; font-size: 13px; }
 }
+.flash.info { background: #fff6db; color: #6b5200; border: 1px solid #f0d98a; }
+@media (prefers-color-scheme: dark) { .flash.info { background: #3a3110; color: #f3dc8c; border-color: #5c4c16; } }
