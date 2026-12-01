@@ -507,3 +507,7 @@ body.tour-leaving .tour-card { opacity: 0; transform: translate(-50%, 8px) scale
 .crop-current-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
 .crop-current-row .hint { margin: 0; }
 .btn.small { padding: 7px 14px; font-size: 14px; border-radius: 10px; }
+@media (max-width: 480px) {
+  .topbar-in:has(.chip.ta) .brand-text small { display: none; }
+  .topbar-in:has(.chip.ta) .chip { padding: 5px 10px; font-size: 13px; }
+}

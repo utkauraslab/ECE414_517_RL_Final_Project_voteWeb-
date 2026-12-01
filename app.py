@@ -138,6 +138,11 @@ def init_db():
     for sid, poster in con.execute("SELECT id, poster FROM students WHERE poster LIKE '%.pdf' "
                                    "AND poster_preview IS NULL").fetchall():
         con.execute("UPDATE students SET poster_preview = ? WHERE id = ?", (pdf_render(poster, "preview"), sid))
+    if "own_cover" not in have:
+        # 1 = a cover picture made separately from the poster (registered before posters were required).
+        # At this point that's every entry with a PDF poster; newer cards are crops of the poster.
+        con.execute("ALTER TABLE students ADD COLUMN own_cover INTEGER NOT NULL DEFAULT 0")
+        con.execute("UPDATE students SET own_cover = 1 WHERE poster LIKE '%.pdf'")
     if "hidden" not in have:
         con.execute("ALTER TABLE students ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
     # #00: the TA's own test account. Hidden from students; its votes never count.
@@ -596,6 +601,7 @@ def edit():
             old_files = []
             if new.get("poster"):
                 vals["poster_preview"] = new["poster_preview"]
+                vals["own_cover"] = 0  # the card is now a crop of the new poster
                 old_files.append(me["poster_preview"])
             for kind in ("poster", "cover", "video"):
                 if new.get(kind):
