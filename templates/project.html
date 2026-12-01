@@ -24,20 +24,10 @@
   </a>
   {% endif %}
 
-  {# the project page always shows the WHOLE poster; the cropped card picture is only for the main page #}
-  {% set poster_view = s.poster_preview if s.poster|is_pdf else s.poster %}
-  {% if poster_view %}
-    <a href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener" class="p-poster-link">
-      <img class="p-poster" src="{{ url_for('uploads', fname=poster_view) }}" alt="Poster">
-    </a>
-    {% if s.poster|is_pdf %}<a class="btn ghost pdf-open" href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener">Open full poster (PDF)</a>{% endif %}
-    {% if s.caption and not s.own_cover %}<p class="p-caption">{{ s.caption }}</p>{% endif %}
-    {% if s.poster_caption %}<p class="p-caption">{{ s.poster_caption }}</p>{% endif %}
-  {% else %}
-    {# no poster yet (older entry), or a PDF we couldn't render: show the cover picture #}
-    <img class="p-cover" src="{{ url_for('uploads', fname=s.cover) }}" alt="Cover image">
-    {% if s.caption %}<p class="p-caption">{{ s.caption }}</p>{% endif %}
-  {% endif %}
+  {# order: cover (the card picture: a crop of the poster, or an older separately made cover) -> comment
+     -> intro -> video -> the WHOLE poster #}
+  <img class="p-cover" src="{{ url_for('uploads', fname=s.cover) }}" alt="Cover image">
+  {% if s.caption %}<p class="p-caption">{{ s.caption }}</p>{% endif %}
 
   {% if s.intro %}
   <h2 class="p-label">Intro</h2>
@@ -49,17 +39,17 @@
   <video class="p-video" controls playsinline preload="metadata" src="{{ url_for('uploads', fname=s.video) }}"></video>
   {% endif %}
 
-  {% if poster_view and s.own_cover %}
-  {# older entry with a separately made cover picture: keep it, below the poster #}
-  <h2 class="p-label">Cover</h2>
-  <img class="p-cover" src="{{ url_for('uploads', fname=s.cover) }}" alt="Cover image">
-  {% if s.caption %}<p class="p-caption">{{ s.caption }}</p>{% endif %}
-  {% endif %}
-
-  {% if s.poster|is_pdf and not s.poster_preview %}
+  {% if s.poster %}
+  {% set poster_view = s.poster_preview if s.poster|is_pdf else s.poster %}
   <h2 class="p-label">Poster</h2>
+  {% if poster_view %}
+  <a href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener" class="p-poster-link">
+    <img class="p-poster" src="{{ url_for('uploads', fname=poster_view) }}" alt="Poster">
+  </a>
+  {% else %}
   <object class="p-pdf" data="{{ url_for('uploads', fname=s.poster) }}" type="application/pdf"></object>
-  <a class="btn ghost pdf-open" href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener">Open full poster (PDF)</a>
+  {% endif %}
+  {% if s.poster|is_pdf %}<a class="btn ghost pdf-open" href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener">Open full poster (PDF)</a>{% endif %}
   {% if s.poster_caption %}<p class="p-caption">{{ s.poster_caption }}</p>{% endif %}
   {% endif %}
 
