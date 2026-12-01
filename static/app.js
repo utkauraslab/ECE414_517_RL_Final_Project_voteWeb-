@@ -367,7 +367,7 @@
       if (!SEQ[guide]) guide = 'full';
       const seq = SEQ[guide];
       const vb = document.querySelector('[data-tour=vote]');
-      const card = document.querySelector('.card[data-num]:not([data-mine])') || document.querySelector('.card[data-num]');
+      const card = document.querySelector('.card[data-num]:not([data-mine]):not([data-judge])') || document.querySelector('.card[data-num]:not([data-judge])');
       const mine = tourEl.dataset.mine === '1';
       let voteText = '';
       if (vb) {

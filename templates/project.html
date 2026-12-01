@@ -55,7 +55,7 @@
 
   <section id="vote" class="vote-box"{% if celebrate %} data-celebrate="1"{% endif %}>
     {% if s.judge %}
-      <p class="vote-note">⭐ Judge account. It isn't part of the vote and doesn't belong to a group.</p>
+      <p class="vote-note">⭐ Judge. This project isn't part of the vote.</p>
       {% if me and me.id == s.id %}<p class="vote-hint">You have {{ votes_total }} votes{% if vote_points > 1 %}, each worth {{ vote_points }} points{% endif %}.
         Open any project and tap Vote at the bottom.</p>{% endif %}
     {% elif not me %}

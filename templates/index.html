@@ -1,4 +1,19 @@
 {% extends "base.html" %}
+{% macro project_card(s) %}
+    <a class="card{% if s.id in my_votes %} voted{% endif %}" id="p{{ s.id }}" href="{{ url_for('project', sid=s.id) }}"
+       data-num="{{ s.id }}"{% if me and me.id == s.id %} data-mine="1"{% endif %}{% if s.judge %} data-judge="1"{% endif %} data-text="{{ (s.name ~ ' ' ~ s.title ~ ' ' ~ s.caption)|lower }}">
+      <div class="thumb">
+        <img loading="lazy" src="{{ url_for('uploads', fname=s.cover) }}" alt="">
+        <span class="num">{{ s.id|num }}</span>
+        {% if s.id in my_votes %}<span class="voted-mark">✓ Already voted</span>{% endif %}
+      </div>
+      <div class="meta">
+        <h3>{{ s.title }}</h3>
+        {% if s.caption %}<p class="caption">{{ s.caption }}</p>{% endif %}
+        <p>{{ s.name }} {% if s.judge %}<span class="badge judge">Judge</span>{% else %}<span class="badge c{{ s.course }}">{{ s.course }}</span>{% endif %}</p>
+      </div>
+    </a>
+{% endmacro %}
 {% block content %}
 <div id="state" data-group="{{ state.current_group }}" data-open="{{ 1 if state.voting_open else 0 }}"
      data-results="{{ 1 if state.results_public else 0 }}" data-url="{{ url_for('api_state') }}"></div>
@@ -46,7 +61,7 @@
 <div class="search">
   <span class="search-box">
     <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input id="q" type="search" placeholder="Try 5, or a name" autocomplete="off" enterkeyhint="search">
+    <input id="q" type="search" placeholder="Try 01, or a name" autocomplete="off" enterkeyhint="search">
   </span>
   {% if me %}
   <span class="meter{% if my_votes|length >= votes_total %} full{% endif %}" title="Votes used">
@@ -65,19 +80,7 @@
   {% if grp['items'] %}
   <div class="grid">
     {% for s in grp['items'] %}
-    <a class="card{% if s.id in my_votes %} voted{% endif %}" id="p{{ s.id }}" href="{{ url_for('project', sid=s.id) }}"
-       data-num="{{ s.id }}"{% if me and me.id == s.id %} data-mine="1"{% endif %} data-text="{{ (s.name ~ ' ' ~ s.title ~ ' ' ~ s.caption)|lower }}">
-      <div class="thumb">
-        <img loading="lazy" src="{{ url_for('uploads', fname=s.cover) }}" alt="">
-        <span class="num">{{ s.id|num }}</span>
-        {% if s.id in my_votes %}<span class="voted-mark">✓ Already voted</span>{% endif %}
-      </div>
-      <div class="meta">
-        <h3>{{ s.title }}</h3>
-        {% if s.caption %}<p class="caption">{{ s.caption }}</p>{% endif %}
-        <p>{{ s.name }} <span class="badge c{{ s.course }}">{{ s.course }}</span></p>
-      </div>
-    </a>
+    {{ project_card(s) }}
     {% endfor %}
   </div>
   {% else %}
@@ -85,6 +88,16 @@
   {% endif %}
 </section>
 {% endfor %}
+{% if judges %}
+<section class="group judges">
+  <h2>⭐ Judge <span class="count">not in the vote</span></h2>
+  <div class="grid">
+    {% for s in judges %}
+    {{ project_card(s) }}
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
 <p class="empty" id="noresults" hidden>No project matches that search.</p>
 
 {% if me %}

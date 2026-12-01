@@ -513,3 +513,5 @@ body.tour-leaving .tour-card { opacity: 0; transform: translate(-50%, 8px) scale
 }
 .flash.info { background: #fff6db; color: #6b5200; border: 1px solid #f0d98a; }
 @media (prefers-color-scheme: dark) { .flash.info { background: #3a3110; color: #f3dc8c; border-color: #5c4c16; } }
+.badge.judge { color: #b8860b; border-color: currentColor; }
+.group.judges h2 .count { font-weight: 600; }

@@ -389,7 +389,7 @@ def quota(student):
 
 def missing_required(student):
     """Required items an older entry doesn't have yet (the poster became required later)."""
-    return [] if student is None or student["poster"] or student["judge"] else ["poster"]
+    return [] if student is None or student["poster"] else ["poster"]
 
 
 @app.context_processor
@@ -463,13 +463,14 @@ def index():
     con = db()
     st = get_state()
     rows = con.execute("SELECT * FROM students WHERE hidden = 0 AND judge = 0 ORDER BY id").fetchall()
+    judges = con.execute("SELECT * FROM students WHERE hidden = 0 AND judge = 1 ORDER BY id").fetchall()
     order = list(range(1, NUM_GROUPS + 1))
     if st["current_group"] in order:
         order.remove(st["current_group"])
         order.insert(0, st["current_group"])
     groups = [{"no": n, "live": n == st["current_group"],
                "items": [r for r in rows if r["group_no"] == n]} for n in order]
-    return render_template("index.html", groups=groups, total=len(rows))
+    return render_template("index.html", groups=groups, judges=judges, total=len(rows))
 
 
 @app.route("/p/<int:sid>")
@@ -477,7 +478,7 @@ def index():
 def project(sid):
     s = db().execute("SELECT * FROM students WHERE id = ?", (sid,)).fetchone()
     me = current_user()
-    if s is None or ((s["hidden"] or s["judge"]) and not is_admin() and not (me and me["id"] == sid)):
+    if s is None or (s["hidden"] and not is_admin() and not (me and me["id"] == sid)):
         abort(404)
     celebrate = session.pop("celebrate", None) == sid
     return render_template("project.html", s=s, celebrate=celebrate)
