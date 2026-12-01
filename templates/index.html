@@ -40,13 +40,13 @@
 {% endif %}
 
 <div class="find-head">
-  <label for="q" class="find-label">Find a project</label>
+  <label for="q" class="find-label">Find</label>
   {% if me %}<button type="button" class="help-btn" id="helpbtn" aria-haspopup="dialog"><span aria-hidden="true">?</span> Tutorial</button>{% endif %}
 </div>
 <div class="search">
   <span class="search-box">
     <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input id="q" type="search" placeholder="Try 7, or a name" autocomplete="off" enterkeyhint="search">
+    <input id="q" type="search" placeholder="Try 5, or a name" autocomplete="off" enterkeyhint="search">
   </span>
   {% if me %}
   <span class="meter{% if my_votes|length >= votes_total %} full{% endif %}" title="Votes used">
