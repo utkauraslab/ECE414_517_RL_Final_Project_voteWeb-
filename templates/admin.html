@@ -7,6 +7,25 @@
     <span><a href="{{ url_for('admin_qr') }}">QR for students</a> · <a href="{{ url_for('index') }}">View site</a> · <a href="{{ url_for('admin_export') }}">Export CSV</a> · <a href="{{ url_for('admin_logout') }}">Log out</a></span>
   </div>
 
+  {% if ta %}
+  <section class="panel ta-panel">
+    <div>
+      <h2>Student view <span class="badge">#00 · hidden</span></h2>
+      <p class="hint">See and use the site exactly like a student, as your own test account #00.
+        Students never see #00, and its votes are not counted.
+        Test votes used: <b>{{ ta.used }}/{{ votes_total }}</b>.
+        On another phone: log in with <code>{{ ta.email }}</code> + code <code>{{ ta.login_key }}</code>.</p>
+    </div>
+    <div class="ta-actions">
+      <a class="btn primary" href="{{ url_for('admin_student_view') }}">Open student view →</a>
+      {% if ta.used %}
+      <form method="post" action="{{ url_for('admin_reset_ta_votes') }}" data-confirm="Clear your {{ ta.used }} test vote(s)?">
+        <button class="btn ghost" type="submit">Reset my test votes</button></form>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+
   <section class="panel">
     <h2>Now presenting</h2>
     <form method="post" action="{{ url_for('admin_state') }}" class="seg">

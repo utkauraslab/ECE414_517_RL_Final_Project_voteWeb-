@@ -13,14 +13,24 @@
         <span class="brand-mark">RL</span>
         <span class="brand-text">Project Showcase<small>ECE 414 / 517 · Fall 2026</small></span>
       </a>
+      <span class="chips">
+      {% if is_admin and me and me.hidden %}
+        <a class="chip ta" href="{{ url_for('admin_exit_student') }}">← Admin</a>
+      {% endif %}
       {% if me %}
         <a class="chip" href="{{ url_for('project', sid=me.id) }}">Me {{ me.id|num }}</a>
       {% elif is_admin %}
+        <a class="chip ta" href="{{ url_for('admin_student_view') }}">Student view</a>
         <a class="chip" href="{{ url_for('admin') }}">Admin</a>
       {% endif %}
+      </span>
     </div>
   </header>
   <main class="wrap">
+    {% if me and me.hidden %}
+    <div class="ta-strip">👀 <b>Student view</b> · You are <b>#00</b>, hidden from students. Your votes don't count.
+      <a href="{{ url_for('admin_exit_student') }}">Back to admin</a></div>
+    {% endif %}
     {% with msgs = get_flashed_messages(with_categories=true) %}
       {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
     {% endwith %}

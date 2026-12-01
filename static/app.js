@@ -129,12 +129,24 @@
     });
     const changed = () => { dirty = true; clearTimeout(timer); timer = setTimeout(exportCrop, 300); };
 
+    const pmsg = document.getElementById('postermsg');
+    const pmsgBase = pmsg ? pmsg.textContent : '';
     posterInput.addEventListener('change', () => {
       const f = posterInput.files[0];
       try { coverOut.value = ''; } catch (e) { /* ignore */ }
-      if (!f || !f.type.startsWith('image/')) return;
+      st = null; dirty = false; clearTimeout(timer);
+      if (pmsg && !pmsg.classList.contains('bad')) pmsg.textContent = pmsgBase;
+      if (!f) return;
       if (nameEl) nameEl.textContent = f.name;
       if (drop) drop.classList.add('has-file');
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+        // PDF: the server makes the card from the top of page 1
+        cropper.hidden = true;
+        if (current) current.hidden = true;
+        if (pmsg && !pmsg.classList.contains('bad')) pmsg.textContent = 'PDF ✓ Your card will show the top of page 1.';
+        return;
+      }
+      if (!f.type.startsWith('image/')) return;
       const url = URL.createObjectURL(f);
       img.onload = () => {
         const w = img.naturalWidth, h = img.naturalHeight;
@@ -271,14 +283,28 @@
     if (replay) replay.addEventListener('click', () => { window.scrollTo({ top: 0, behavior: 'smooth' }); play(); });
   }
 
-  // ---- short guided tour right after registering (5 steps, across 3 pages; state lives in ?tour=N)
+  // ---- tutorial sheet on the main page
+  const helpBtn = document.getElementById('helpbtn');
+  const sheet = document.getElementById('helpsheet');
+  if (helpBtn && sheet) {
+    const open = () => { sheet.hidden = false; requestAnimationFrame(() => sheet.classList.add('in')); };
+    const close = () => { sheet.classList.remove('in'); setTimeout(() => { sheet.hidden = true; }, 300); };
+    helpBtn.addEventListener('click', open);
+    sheet.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', close));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) close(); });
+  }
+
+  // ---- guided tours. ?tour=<guide>.<step>  (after registering: ?tour=1 = full tour with a welcome)
+  //   full: login code -> edit -> back to all -> open a poster -> vote     vote: open a poster -> vote
+  //   edit: the Edit button      code: the login code
   const tourEl = document.getElementById('tour');
   if (tourEl) {
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const home = tourEl.dataset.home || '/';
-    const raw = tourEl.dataset.step;
+    const raw = tourEl.dataset.step || '';
     history.replaceState(null, '', location.pathname + location.hash);  // a refresh won't restart it
     const go = url => { document.body.classList.add('tour-leaving'); setTimeout(() => { location.href = url; }, reduce ? 0 : 220); };
+    const SEQ = { full: ['code', 'edit', 'back', 'card', 'vote'], vote: ['card', 'vote'], edit: ['edit'], code: ['code'] };
 
     if (raw === 'done') {
       const t = document.createElement('div');
@@ -287,41 +313,53 @@
       requestAnimationFrame(() => t.classList.add('in'));
       setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 500); }, 2400);
     } else {
-      const TOTAL = 5;
+      const welcome = /^\d+$/.test(raw) && raw === '1';
+      let [guide, idx] = /^\d+$/.test(raw) ? ['full', raw] : raw.split('.');
+      if (!SEQ[guide]) guide = 'full';
+      const seq = SEQ[guide];
       const vb = document.querySelector('[data-tour=vote]');
       const card = document.querySelector('.card[data-num]:not([data-mine])') || document.querySelector('.card[data-num]');
+      const mine = tourEl.dataset.mine === '1';
       let voteText = '';
       if (vb) {
         const left = +vb.dataset.left, total = +vb.dataset.total, pts = +vb.dataset.points;
         const worth = pts > 1 ? `, each worth ${pts} points` : '';
         voteText = vb.dataset.open === '1'
-          ? `Scroll down on any project to find Vote. You have <b>${left} of ${total} votes</b> left${worth}; these bars count them. No need to vote now.`
+          ? `Scroll down on any project to find Vote. You have <b>${left} of ${total} votes</b> left${worth}; these bars count them.` + (guide === 'full' ? ' No need to vote now.' : ' Votes are final, so choose carefully.')
           : `Scroll down on any project to find Vote. It opens in class, and you'll have <b>${total} votes</b>${worth}. These bars count them.`;
       }
-      const mine = tourEl.dataset.mine === '1';
-      const steps = {
-        1: mine && { el: document.querySelector('[data-tour=code]'), kicker: 'Welcome aboard 🎉', title: 'Your login code',
-             body: `Yours is <b class="tour-code">${tourEl.dataset.code}</b>. On a new phone or laptop, log in with your email and this code. It always lives here, on your page.` },
-        2: mine && { el: document.querySelector('[data-tour=edit]'), title: 'Change anything, anytime',
-             body: 'Update your poster, intro or video whenever you like.' },
-        3: mine && { el: document.querySelector('[data-tour=back]'), title: 'See every poster', fixed: true,
-             body: 'Tap here anytime to go back to all projects.', next: () => go(home + '?tour=4') },
-        4: card && { el: card, title: 'Open a poster', body: 'Tap any card to see the whole project.',
-             next: () => go(card.getAttribute('href') + '?tour=5') },
-        5: vb && { el: vb, title: 'Vote at the bottom', body: voteText, last: true, next: () => go(home + '?tour=done') },
+      const at = k => `?tour=${guide}.${k}`;
+      const DEF = {
+        code: () => mine && { el: document.querySelector('[data-tour=code]'), kicker: welcome ? 'Welcome aboard 🎉' : '', title: 'Your login code',
+          body: `Yours is <b class="tour-code">${tourEl.dataset.code}</b>. On a new phone or laptop, log in with your email and this code. It always lives here, on your page.` },
+        edit: () => mine && { el: document.querySelector('[data-tour=edit]'), title: 'Change anything, anytime',
+          body: guide === 'edit' ? 'Tap <b>Edit my project</b> to update your poster, comment, intro or video. Then tap Save.'
+                                 : 'Update your poster, intro or video whenever you like.' },
+        back: (k) => ({ el: document.querySelector('[data-tour=back]'), title: 'See every poster', fixed: true,
+          body: 'Tap here anytime to go back to all projects.', next: () => go(home + at(k + 1)) }),
+        card: (k) => card && { el: card, title: 'Open a poster', body: 'Tap any card to see the whole project.',
+          next: () => go(card.getAttribute('href') + at(k + 1)) },
+        vote: () => vb && { el: vb, title: 'Vote at the bottom', body: voteText },
       };
-      let n = parseInt(raw, 10) || 1;
-      if (steps[n] && steps[n].el) {
+      const stepAt = k => {
+        const name = seq[k - 1];
+        const s = name && DEF[name](k);
+        if (!s || !s.el) return null;
+        if (k === seq.length) { s.last = true; if (guide === 'full') s.next = () => go(home + '?tour=done'); }
+        return s;
+      };
+      let n = parseInt(idx, 10) || 1;
+      if (stepAt(n)) {
         const block = document.createElement('div'); block.className = 'tour-block';
         const hole = document.createElement('div'); hole.className = 'tour-hole';
         const box = document.createElement('div'); box.className = 'tour-card';
         box.setAttribute('role', 'dialog'); box.setAttribute('aria-live', 'polite');
-        box.innerHTML = `<div class="tour-dots">${'<i></i>'.repeat(TOTAL)}</div>
+        box.innerHTML = `<div class="tour-dots"${seq.length < 2 ? ' hidden' : ''}>${'<i></i>'.repeat(seq.length)}</div>
           <div class="tour-content"><p class="tour-kicker"></p><h3 class="tour-title"></h3><p class="tour-body"></p></div>
-          <div class="tour-actions"><button type="button" class="tour-skip">Skip</button><button type="button" class="tour-next">Next</button></div>`;
+          <div class="tour-actions"><button type="button" class="tour-skip">${seq.length < 2 ? 'Close' : 'Skip'}</button><button type="button" class="tour-next">Next</button></div>`;
         document.body.append(block, hole, box);
         const $ = sel => box.querySelector(sel);
-        let target = null, active = true;
+        let target = null, active = true, cur = null;
 
         const place = () => {
           if (!active || !target) return;
@@ -333,10 +371,15 @@
           box.classList.toggle('top', r.bottom > innerHeight - box.offsetHeight - 40 && r.top > box.offsetHeight + 90);
           requestAnimationFrame(place);
         };
+        const end = () => {
+          active = false;
+          [block, hole, box].forEach(e => e.classList.add('out'));
+          setTimeout(() => [block, hole, box].forEach(e => e.remove()), 350);
+        };
         const show = k => {
-          const s = steps[k];
-          if (!s || !s.el) { end(); return; }
-          n = k; target = s.el;
+          const s = stepAt(k);
+          if (!s) { end(); return; }
+          n = k; cur = s; target = s.el;
           box.classList.add('swap');
           setTimeout(() => {
             $('.tour-kicker').textContent = s.kicker || '';
@@ -349,12 +392,7 @@
           }, box.classList.contains('in') && !reduce ? 160 : 0);
           if (!s.fixed) target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
         };
-        const next = () => { const s = steps[n]; if (s.next) s.next(); else show(n + 1); };
-        const end = () => {
-          active = false;
-          [block, hole, box].forEach(e => e.classList.add('out'));
-          setTimeout(() => [block, hole, box].forEach(e => e.remove()), 350);
-        };
+        const next = () => { if (cur.next) cur.next(); else if (cur.last) end(); else show(n + 1); };
         $('.tour-next').addEventListener('click', next);
         $('.tour-skip').addEventListener('click', end);
         document.addEventListener('keydown', e => {
@@ -362,11 +400,11 @@
           if (e.key === 'Escape') end();
           else if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); next(); }
         });
-        // a short pause so the page settles (and on step 5 you see it scroll down to the vote button)
+        // a short pause so the page settles (and you see it scroll to the spot)
         setTimeout(() => {
           show(n);
           requestAnimationFrame(() => { hole.classList.add('in'); box.classList.add('in'); block.classList.add('in'); place(); });
-        }, n === 5 || n === 4 ? 450 : 250);
+        }, seq[n - 1] === 'vote' || seq[n - 1] === 'card' ? 450 : 250);
       }
     }
   }

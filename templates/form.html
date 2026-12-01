@@ -54,16 +54,16 @@
     <div class="field" id="poster-field">
       <label class="field-label" for="poster">Poster</label>
       <label class="drop" for="poster" id="posterdrop">
-        <input id="poster" type="file" name="poster" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+        <input id="poster" type="file" name="poster" accept=".png,.jpg,.jpeg,.webp,.pdf,image/png,image/jpeg,image/webp,application/pdf"
                data-max-mb="{{ max_poster_mb }}" {% if need_poster %}required{% endif %}>
         <span class="drop-icon" aria-hidden="true">↑</span>
         <span class="drop-text"><b id="postername">{{ 'Choose your poster' if need_poster else 'Replace your poster' }}</b>
-          <small id="postermsg">PNG or JPG, up to {{ max_poster_mb }} MB. Have a PDF? Export it as PNG.</small></span>
+          <small id="postermsg">PNG, JPG or PDF, up to {{ max_poster_mb }} MB.</small></span>
       </label>
       {% if mode == 'edit' and s.poster %}
       <div class="crop-current" id="cropcurrent">
         <img src="{{ url_for('uploads', fname=s.cover) }}" alt="Current card picture">
-        <span class="hint">{% if s.poster|is_pdf %}Your poster is a PDF and stays as it is unless you upload an image.{% else %}Your card right now. Upload a new poster to change it.{% endif %}</span>
+        <span class="hint">{% if s.poster|is_pdf %}Your card right now (your poster is a PDF). Upload a new poster to change it.{% else %}Your card right now. Upload a new poster to change it.{% endif %}</span>
       </div>
       {% endif %}
       <input id="cover" type="file" name="cover" accept="image/*" hidden tabindex="-1">

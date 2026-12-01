@@ -35,9 +35,10 @@ Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB 
 
 **Students**
 1. On their first visit, students register. Required: name, email, course (414/517), project name
-   (≤ 20 words), and their poster (PNG/JPG, ≤ 30 MB). The card picture on the main page is a crop of the
-   poster, adjustable right in the form. Optional: preferred group (random by default), a short comment
+   (≤ 20 words), and their poster (PNG/JPG/PDF, ≤ 30 MB). The card picture on the main page is a crop of the
+   poster, adjustable right in the form (for a PDF: the top of page 1, rendered with poppler's `pdftoppm`). Optional: preferred group (random by default), a short comment
    (≤ 30 words), a project intro (≤ 120 words), and an intro video (≤ 50 MB).
+   The main page has a **Tutorial** button (All / How to vote / How to edit / My login code).
    Right after registering, a 5-step tour shows where their login code is, how to edit, and how to vote.
    Older entries without a poster get a friendly "One new thing" reminder when they visit.
 2. On the main page, projects are listed by presentation group, with the group presenting now
@@ -53,6 +54,8 @@ Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB 
    `sqlite3 data/showcase.db "UPDATE students SET max_votes=3, vote_points=2 WHERE id=5"`.
 
 **TA (`/admin`)**
+- **Student view**: browse, vote and edit as the hidden test account `#00` (students never see it; its votes
+  don't count; "Reset my test votes" clears them).
 - Now presenting: None / Group 1–4 (students' main page updates within ~15 s).
 - Voting: Open / Closed.
 - Final results for students: Hidden / **Show results**. Showing them also closes voting, and students

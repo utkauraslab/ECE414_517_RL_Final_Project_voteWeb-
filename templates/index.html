@@ -39,8 +39,15 @@
   {% endif %}
 {% endif %}
 
+<div class="find-head">
+  <label for="q" class="find-label">Find a project</label>
+  {% if me %}<button type="button" class="help-btn" id="helpbtn" aria-haspopup="dialog"><span aria-hidden="true">?</span> Tutorial</button>{% endif %}
+</div>
 <div class="search">
-  <input id="q" type="search" placeholder="Search # or name…" autocomplete="off" enterkeyhint="search">
+  <span class="search-box">
+    <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Try 7, or a name" autocomplete="off" enterkeyhint="search">
+  </span>
   {% if me %}
   <span class="meter{% if my_votes|length >= votes_total %} full{% endif %}" title="Votes used">
     {% for i in range(votes_total) %}<i class="{{ 'on' if i < my_votes|length }}"></i>{% endfor %}
@@ -79,5 +86,27 @@
 </section>
 {% endfor %}
 <p class="empty" id="noresults" hidden>No project matches that search.</p>
+
+{% if me %}
+<div class="sheet" id="helpsheet" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheettitle">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <h3 id="sheettitle">Tutorial</h3>
+    <p class="sheet-sub">Pick a quick guide. Each one takes a few seconds.</p>
+    <nav class="sheet-list">
+      <a class="sheet-item" href="{{ url_for('project', sid=me.id, tour='full.1') }}">
+        <span class="si-icon" style="--c:#5856d6">✦</span><span class="si-text"><b>All</b><small>The full tour in 5 quick steps</small></span><span class="chev">›</span></a>
+      <a class="sheet-item" href="{{ url_for('index', tour='vote.1') }}">
+        <span class="si-icon" style="--c:#34a853">✓</span><span class="si-text"><b>How to vote</b><small>Open a poster, scroll down, tap Vote</small></span><span class="chev">›</span></a>
+      <a class="sheet-item" href="{{ url_for('project', sid=me.id, tour='edit.1') }}">
+        <span class="si-icon" style="--c:#ff9500">✎</span><span class="si-text"><b>How to edit my project</b><small>Change your poster, intro or video</small></span><span class="chev">›</span></a>
+      <a class="sheet-item" href="{{ url_for('project', sid=me.id, tour='code.1') }}">
+        <span class="si-icon" style="--c:#2f5bea">⚿</span><span class="si-text"><b>My login code</b><small>For signing in on another device</small></span><span class="chev">›</span></a>
+    </nav>
+    <button type="button" class="sheet-close" data-close>Close</button>
+  </div>
+</div>
+{% endif %}
 {% if request.args.get('tour') %}<div id="tour" hidden data-step="{{ request.args.get('tour') }}" data-home="{{ url_for('index') }}"></div>{% endif %}
 {% endblock %}

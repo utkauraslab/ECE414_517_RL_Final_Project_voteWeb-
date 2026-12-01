@@ -11,6 +11,7 @@ import secrets
 import shutil
 import socket
 import sqlite3
+import subprocess
 import threading
 import uuid
 from datetime import timedelta
@@ -44,7 +45,7 @@ COURSES = {
 ALLOWED = {
     "cover": {"png", "jpg", "jpeg", "webp"},
     "video": {"mp4", "webm", "mov", "m4v"},
-    "poster": {"png", "jpg", "jpeg", "webp"},
+    "poster": {"png", "jpg", "jpeg", "webp", "pdf"},
 }
 # login = registered email + a 2-character code: one number and one letter, e.g. "7K"
 CODE_DIGITS = "23456789"
@@ -132,10 +133,41 @@ def init_db():
         con.execute("ALTER TABLE students ADD COLUMN max_votes INTEGER")
     if "vote_points" not in have:
         con.execute("ALTER TABLE students ADD COLUMN vote_points INTEGER NOT NULL DEFAULT 1")
+    if "poster_preview" not in have:  # page-1 image of a PDF poster
+        con.execute("ALTER TABLE students ADD COLUMN poster_preview TEXT")
+    for sid, poster in con.execute("SELECT id, poster FROM students WHERE poster LIKE '%.pdf' "
+                                   "AND poster_preview IS NULL").fetchall():
+        con.execute("UPDATE students SET poster_preview = ? WHERE id = ?", (pdf_render(poster, "preview"), sid))
+    if "hidden" not in have:
+        con.execute("ALTER TABLE students ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
+    # #00: the TA's own test account. Hidden from students; its votes never count.
+    if con.execute("SELECT 1 FROM students WHERE id = 0").fetchone() is None:
+        ph = os.path.join(UPLOAD_DIR, TA_PLACEHOLDER)
+        if not os.path.exists(ph):
+            with open(ph, "w") as f:
+                f.write(TA_SVG)
+        con.execute(
+            "INSERT INTO students (id, name, email, course, title, group_no, group_pref, cover, caption, intro, "
+            "poster, login_key, hidden) VALUES (0, ?, ?, '517', ?, 0, 0, ?, '', ?, ?, ?, 1)",
+            ("TA (test account)", TA_EMAIL, "TA test project (students can't see this)", TA_PLACEHOLDER,
+             "This account lets the TA try the site exactly like a student. Students never see it, "
+             "and its votes are not counted.", TA_PLACEHOLDER, new_login_code()))
     for k, v in {"current_group": "0", "voting_open": "1", "results_public": "0"}.items():
         con.execute("INSERT OR IGNORE INTO settings VALUES (?, ?)", (k, v))
     con.commit()
     con.close()
+
+
+TA_ID = 0
+TA_EMAIL = "ta@showcase.test"
+TA_PLACEHOLDER = "ta_placeholder.svg"
+TA_SVG = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000'><rect width='1600' height='1000' fill='#2f5bea'/>"
+          "<text x='800' y='470' font-family='Helvetica,Arial,sans-serif' font-size='150' font-weight='700' fill='#fff' "
+          "text-anchor='middle'>TA test #00</text><text x='800' y='620' font-family='Helvetica,Arial,sans-serif' "
+          "font-size='60' fill='#dfe6ff' text-anchor='middle'>Hidden from students</text></svg>")
+# votes that count: cast by visible students, for visible projects
+COUNTED = ("voter_id IN (SELECT id FROM students WHERE hidden = 0) "
+           "AND target_id IN (SELECT id FROM students WHERE hidden = 0)")
 
 
 def db():
@@ -168,7 +200,7 @@ def set_setting(k, v):
 # ---------------------------------------------------------------- groups
 def group_counts(con):
     counts = {n: {"total": 0, "414": 0, "517": 0} for n in range(1, NUM_GROUPS + 1)}
-    for r in con.execute("SELECT group_no, course, COUNT(*) AS c FROM students GROUP BY group_no, course"):
+    for r in con.execute("SELECT group_no, course, COUNT(*) AS c FROM students WHERE hidden = 0 GROUP BY group_no, course"):
         if r["group_no"] in counts:
             counts[r["group_no"]]["total"] += r["c"]
             counts[r["group_no"]][r["course"]] = r["c"]
@@ -201,7 +233,7 @@ def rebalance(con):
         if counts[big]["total"] - counts[small]["total"] <= 1:
             break
         row = con.execute(
-            "SELECT id FROM students WHERE group_no = ? ORDER BY (group_pref = group_no), RANDOM() LIMIT 1",
+            "SELECT id FROM students WHERE group_no = ? AND hidden = 0 ORDER BY (group_pref = group_no), RANDOM() LIMIT 1",
             (big,)).fetchone()
         con.execute("UPDATE students SET group_no = ? WHERE id = ?", (small, row["id"]))
         moved += 1
@@ -220,7 +252,7 @@ def save_upload(fs, kind):
     ext = fs.filename.rsplit(".", 1)[-1].lower() if "." in fs.filename else ""
     if ext not in ALLOWED[kind]:
         if kind == "poster":
-            raise UploadError("Your poster must be an image (PNG or JPG). Have a PDF? Export it as PNG first.")
+            raise UploadError("Your poster must be a PNG, JPG or PDF file.")
         nice = {"cover": "Card picture", "video": "Video"}[kind]
         raise UploadError(f"{nice} must be one of: {', '.join(sorted(ALLOWED[kind]))}.")
     name = f"{kind}_{uuid.uuid4().hex[:16]}.{ext}"
@@ -236,6 +268,35 @@ def save_upload(fs, kind):
         raise UploadError(f"Your poster is {size_mb:.0f} MB. The limit is {MAX_POSTER_MB} MB; "
                           "please export it as JPG or at a smaller size.")
     return name
+
+
+def pdf_render(name, kind):
+    """Render page 1 of an uploaded PDF to PNG with poppler's pdftoppm.
+    kind "preview": the whole page (shown on the project page); kind "cover": the top 16:10 band (the card)."""
+    out = f"{kind}_{uuid.uuid4().hex[:16]}"
+    size = (["-scale-to", "1800"] if kind == "preview" else
+            ["-scale-to-x", "1600", "-scale-to-y", "-1", "-x", "0", "-y", "0", "-W", "1600", "-H", "1000"])
+    try:
+        subprocess.run(["pdftoppm", "-png", "-f", "1", "-l", "1", "-singlefile", *size,
+                        os.path.join(UPLOAD_DIR, name), os.path.join(UPLOAD_DIR, out)],
+                       check=True, timeout=60, capture_output=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out + ".png" if os.path.exists(os.path.join(UPLOAD_DIR, out + ".png")) else None
+
+
+def poster_extras(files):
+    """After saving a new poster: for a PDF make its page-1 preview, and make a card picture if none came."""
+    if files["poster"].lower().endswith(".pdf"):
+        files["poster_preview"] = pdf_render(files["poster"], "preview")
+        if not files["poster_preview"]:
+            raise UploadError("We couldn't read that PDF. Please export your poster as PNG or JPG and try again.")
+        if not files.get("cover"):
+            files["cover"] = pdf_render(files["poster"], "cover") or copy_upload(files["poster_preview"], "cover")
+    else:
+        files["poster_preview"] = None
+        if not files.get("cover"):  # no crop from the browser: use the poster itself on the card
+            files["cover"] = copy_upload(files["poster"], "cover")
 
 
 def copy_upload(name, kind):
@@ -259,7 +320,7 @@ def current_user():
     if "me" not in g:
         g.me = None
         sid = session.get("sid")
-        if sid:
+        if sid is not None:  # the TA test account is id 0
             g.me = db().execute("SELECT * FROM students WHERE id = ?", (sid,)).fetchone()
             if g.me is None:
                 session.pop("sid", None)
@@ -391,7 +452,7 @@ def parse_common(form):
 def index():
     con = db()
     st = get_state()
-    rows = con.execute("SELECT * FROM students ORDER BY id").fetchall()
+    rows = con.execute("SELECT * FROM students WHERE hidden = 0 ORDER BY id").fetchall()
     order = list(range(1, NUM_GROUPS + 1))
     if st["current_group"] in order:
         order.remove(st["current_group"])
@@ -405,7 +466,8 @@ def index():
 @viewer_required
 def project(sid):
     s = db().execute("SELECT * FROM students WHERE id = ?", (sid,)).fetchone()
-    if s is None:
+    me = current_user()
+    if s is None or (s["hidden"] and not is_admin() and not (me and me["id"] == sid)):
         abort(404)
     celebrate = session.pop("celebrate", None) == sid
     return render_template("project.html", s=s, celebrate=celebrate)
@@ -419,7 +481,8 @@ def vote(sid):
     if not me:
         return redirect(url_for("register"))
     con = db()
-    if con.execute("SELECT 1 FROM students WHERE id = ?", (sid,)).fetchone() is None:
+    target = con.execute("SELECT hidden FROM students WHERE id = ?", (sid,)).fetchone()
+    if target is None or (target["hidden"] and me["id"] != sid):
         abort(404)
     if not get_state()["voting_open"]:
         flash("Voting is closed.", "error")
@@ -472,8 +535,7 @@ def register():
             try:
                 for kind in ("poster", "cover", "video"):
                     files[kind] = save_upload(request.files.get(kind), kind)
-                if not files["cover"]:  # no crop from the browser: use the poster itself on the card
-                    files["cover"] = copy_upload(files["poster"], "cover")
+                poster_extras(files)
             except UploadError as e:
                 errors.append(str(e))
                 for n in files.values():
@@ -487,10 +549,10 @@ def register():
                 try:
                     cur = con.execute(
                         "INSERT INTO students (name, email, course, title, group_no, group_pref, "
-                        "cover, caption, intro, video, poster, poster_caption, login_key) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "cover, caption, intro, video, poster, poster_preview, poster_caption, login_key) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (name, email, course, title, grp, pref, files["cover"], extra["caption"], extra["intro"],
-                         files["video"], files["poster"], extra.get("poster_caption", ""), key))
+                         files["video"], files["poster"], files["poster_preview"], extra.get("poster_caption", ""), key))
                     con.commit()
                 except sqlite3.IntegrityError:
                     for n in files.values():
@@ -523,8 +585,8 @@ def edit():
             try:
                 for kind in ("poster", "cover", "video"):
                     new[kind] = save_upload(request.files.get(kind), kind)
-                if new["poster"] and not new["cover"]:  # no crop from the browser: card uses the poster
-                    new["cover"] = copy_upload(new["poster"], "cover")
+                if new["poster"]:
+                    poster_extras(new)
             except UploadError as e:
                 errors.append(str(e))
                 for n in new.values():
@@ -532,6 +594,9 @@ def edit():
         if not errors:
             vals = {"name": name, "title": title, **extra}
             old_files = []
+            if new.get("poster"):
+                vals["poster_preview"] = new["poster_preview"]
+                old_files.append(me["poster_preview"])
             for kind in ("poster", "cover", "video"):
                 if new.get(kind):
                     vals[kind] = new[kind]
@@ -598,8 +663,8 @@ def results():
     # podium: places 1-3 (ties share a step), shown left-to-right as 2nd, 1st, 3rd
     podium = [{"rank": rk, "items": [it for it in items if it["rank"] == rk]}
               for rk in (2, 1, 3) if any(it["rank"] == rk and it["points"] > 0 for it in items)]
-    voters = con.execute("SELECT COUNT(DISTINCT voter_id) FROM votes").fetchone()[0]
-    total = con.execute("SELECT COUNT(*) FROM votes").fetchone()[0]
+    voters = con.execute(f"SELECT COUNT(DISTINCT voter_id) FROM votes WHERE {COUNTED}").fetchone()[0]
+    total = con.execute(f"SELECT COUNT(*) FROM votes WHERE {COUNTED}").fetchone()[0]
     return render_template("results.html", items=items, podium=podium, voters=voters, total=total,
                            picks=special_picks(con), preview=not st["results_public"])
 
@@ -608,17 +673,18 @@ def tally(con):
     """Every project with its vote count and points (a vote is worth its voter's vote_points)."""
     return con.execute(
         "SELECT s.*, COUNT(v.voter_id) AS votes, COALESCE(SUM(vs.vote_points), 0) AS points "
-        "FROM students s LEFT JOIN votes v ON v.target_id = s.id LEFT JOIN students vs ON vs.id = v.voter_id "
+        "FROM students s LEFT JOIN votes v ON v.target_id = s.id AND v.voter_id IN (SELECT id FROM students WHERE hidden = 0) "
+        "LEFT JOIN students vs ON vs.id = v.voter_id WHERE s.hidden = 0 "
         "GROUP BY s.id ORDER BY points DESC, s.id").fetchall()
 
 
 def special_picks(con):
     """Voters with a special quota (e.g. 3 votes worth 2 points each) and the projects they chose."""
     out = []
-    for vr in con.execute("SELECT * FROM students WHERE max_votes IS NOT NULL OR vote_points > 1 ORDER BY id"):
+    for vr in con.execute("SELECT * FROM students WHERE hidden = 0 AND (max_votes IS NOT NULL OR vote_points > 1) ORDER BY id"):
         chosen = con.execute(
             "SELECT s.id, s.title, s.name FROM votes v JOIN students s ON s.id = v.target_id "
-            "WHERE v.voter_id = ? ORDER BY v.created_at, s.id", (vr["id"],)).fetchall()
+            "WHERE v.voter_id = ? AND s.hidden = 0 ORDER BY v.created_at, s.id", (vr["id"],)).fetchall()
         total, points = quota(vr)
         out.append({"voter": vr, "total": total, "points": points, "chosen": chosen})
     return out
@@ -645,13 +711,15 @@ def admin():
     con = db()
     roster = [dict(r) for r in con.execute(
         "SELECT s.*, (SELECT COUNT(*) FROM votes WHERE voter_id = s.id) AS used "
-        "FROM students s ORDER BY s.group_no, s.id")]
+        "FROM students s WHERE s.hidden = 0 ORDER BY s.group_no, s.id")]
     for r in roster:
         r["quota"], r["points_each"] = quota(r)
     done = sum(1 for r in roster if r["used"] >= r["quota"])
     started = sum(1 for r in roster if 0 < r["used"] < r["quota"])
+    ta = con.execute("SELECT s.*, (SELECT COUNT(*) FROM votes WHERE voter_id = s.id) AS used "
+                     "FROM students s WHERE s.id = ?", (TA_ID,)).fetchone()
     return render_template("admin.html", results=tally(con), roster=roster, picks=special_picks(con),
-                           counts=group_counts(con), done=done, started=started)
+                           counts=group_counts(con), done=done, started=started, ta=ta)
 
 
 @app.post("/admin/state")
@@ -696,10 +764,10 @@ def admin_delete():
     sid = int(request.form["sid"])
     con = db()
     row = con.execute("SELECT * FROM students WHERE id = ?", (sid,)).fetchone()
-    if row:
+    if row and not row["hidden"]:
         con.execute("DELETE FROM students WHERE id = ?", (sid,))
         con.commit()
-        for kind in ("cover", "video", "poster"):
+        for kind in ("cover", "video", "poster", "poster_preview"):
             remove_file(row[kind])
         flash(f"Deleted {_num(sid)} {row['name']}.", "ok")
     return redirect(url_for("admin") + "#roster")
@@ -713,7 +781,7 @@ def admin_export():
     rows = con.execute(
         "SELECT s.*, (SELECT COUNT(*) FROM votes WHERE voter_id = s.id) AS used, "
         "(SELECT GROUP_CONCAT(target_id, ' ') FROM votes WHERE voter_id = s.id) AS voted_for "
-        "FROM students s").fetchall()
+        "FROM students s WHERE s.hidden = 0").fetchall()
     rows = sorted(rows, key=lambda r: (-points[r["id"]][1], r["id"]))
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -742,6 +810,30 @@ def admin_qr():
     except ImportError:
         pass
     return render_template("qr.html", url=url, svg=svg)
+
+
+@app.route("/admin/student-view")
+@admin_required
+def admin_student_view():
+    """Browse, vote and edit as the hidden TA account #00 (the admin login is kept)."""
+    session["sid"] = TA_ID
+    return redirect(url_for("index"))
+
+
+@app.route("/admin/exit-student")
+def admin_exit_student():
+    if session.get("sid") == TA_ID:
+        session.pop("sid", None)
+    return redirect(url_for("admin"))
+
+
+@app.post("/admin/reset-ta-votes")
+@admin_required
+def admin_reset_ta_votes():
+    db().execute("DELETE FROM votes WHERE voter_id = ?", (TA_ID,))
+    db().commit()
+    flash("Your test votes (#00) were cleared.", "ok")
+    return redirect(url_for("admin"))
 
 
 @app.route("/admin/logout")

@@ -47,8 +47,14 @@
 
   {% if s.poster and s.poster|is_pdf %}
   <h2 class="p-label">Poster</h2>
+  {% if s.poster_preview %}
+  <a href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener" class="p-poster-link">
+    <img class="p-poster" src="{{ url_for('uploads', fname=s.poster_preview) }}" alt="Poster (page 1)">
+  </a>
+  {% else %}
   <object class="p-pdf" data="{{ url_for('uploads', fname=s.poster) }}" type="application/pdf"></object>
-  <a class="btn ghost" href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener">Open poster (PDF)</a>
+  {% endif %}
+  <a class="btn ghost pdf-open" href="{{ url_for('uploads', fname=s.poster) }}" target="_blank" rel="noopener">Open full poster (PDF)</a>
   {% if s.poster_caption %}<p class="p-caption">{{ s.poster_caption }}</p>{% endif %}
   {% endif %}
 
@@ -89,7 +95,8 @@
         <p data-tour="code">Your login code: <code>{{ s.login_key }}</code><br>
         <small>To open the site on another phone or browser, log in with your email + this code.</small></p>
         <a class="btn ghost" href="{{ url_for('edit') }}" data-tour="edit">Edit my project</a>
-        <a class="link-quiet" href="{{ url_for('logout') }}">Log out</a>
+        {% if me.hidden %}<a class="link-quiet" href="{{ url_for('admin_exit_student') }}">Back to admin</a>
+        {% else %}<a class="link-quiet" href="{{ url_for('logout') }}">Log out</a>{% endif %}
       </div>
     {% endif %}
   </section>
