@@ -157,6 +157,9 @@ def init_db():
             ("TA (test account)", TA_EMAIL, "TA test project (students can't see this)", TA_PLACEHOLDER,
              "This account lets the TA try the site exactly like a student. Students never see it, "
              "and its votes are not counted.", TA_PLACEHOLDER, new_login_code()))
+    # numbers of deleted accounts are reused, so a browser login is tied to the email too. Logins made
+    # before this rule have no email in the cookie; they are trusted only for accounts created before it.
+    con.execute("INSERT OR IGNORE INTO settings VALUES ('session_email_since', CURRENT_TIMESTAMP)")
     for k, v in {"current_group": "0", "voting_open": "1", "results_public": "0"}.items():
         con.execute("INSERT OR IGNORE INTO settings VALUES (?, ?)", (k, v))
     con.commit()
@@ -210,6 +213,15 @@ def group_counts(con):
             counts[r["group_no"]]["total"] += r["c"]
             counts[r["group_no"]][r["course"]] = r["c"]
     return counts
+
+
+def next_free_number(con):
+    """Smallest unused project number (1, 2, 3, ...): numbers of deleted accounts are given out again."""
+    used = {r[0] for r in con.execute("SELECT id FROM students WHERE id > 0")}
+    n = 1
+    while n in used:
+        n += 1
+    return n
 
 
 def pick_group(con, course, pref):
@@ -326,9 +338,16 @@ def current_user():
         g.me = None
         sid = session.get("sid")
         if sid is not None:  # the TA test account is id 0
-            g.me = db().execute("SELECT * FROM students WHERE id = ?", (sid,)).fetchone()
-            if g.me is None:
+            row = db().execute("SELECT * FROM students WHERE id = ?", (sid,)).fetchone()
+            if row is not None and "email" not in session:
+                since = db().execute("SELECT v FROM settings WHERE k = 'session_email_since'").fetchone()
+                if since and (row["created_at"] or "") < since[0]:
+                    session["email"] = row["email"]
+            if row is not None and session.get("email") == row["email"]:
+                g.me = row
+            else:  # account deleted (its number may now belong to someone else)
                 session.pop("sid", None)
+                session.pop("email", None)
     return g.me
 
 
@@ -550,13 +569,14 @@ def register():
             con = db()
             with assign_lock:
                 grp = pick_group(con, course, pref)
+                new_id = next_free_number(con)
                 key = new_login_code()
                 try:
-                    cur = con.execute(
-                        "INSERT INTO students (name, email, course, title, group_no, group_pref, "
+                    con.execute(
+                        "INSERT INTO students (id, name, email, course, title, group_no, group_pref, "
                         "cover, caption, intro, video, poster, poster_preview, poster_caption, login_key) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (name, email, course, title, grp, pref, files["cover"], extra["caption"], extra["intro"],
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (new_id, name, email, course, title, grp, pref, files["cover"], extra["caption"], extra["intro"],
                          files["video"], files["poster"], files["poster_preview"], extra.get("poster_caption", ""), key))
                     con.commit()
                 except sqlite3.IntegrityError:
@@ -566,9 +586,10 @@ def register():
             if not errors:
                 session.clear()
                 session.permanent = True
-                session["sid"] = cur.lastrowid
-                flash(f"Welcome! You are {_num(cur.lastrowid)} in Group {grp}.", "ok")
-                return redirect(url_for("project", sid=cur.lastrowid, tour=1))  # short guided tour
+                session["sid"] = new_id
+                session["email"] = email
+                flash(f"Welcome! You are {_num(new_id)} in Group {grp}.", "ok")
+                return redirect(url_for("project", sid=new_id, tour=1))  # short guided tour
         for e in errors:
             flash(e, "error")
     return render_template("form.html", mode="register", form=form)
@@ -632,6 +653,7 @@ def login():
             session.clear()
             session.permanent = True
             session["sid"] = row["id"]
+            session["email"] = email
             return redirect(url_for("index"))
         flash("Email and code don't match. Ask the TA if you forgot your code.", "error")
         return render_template("login.html", email=request.form.get("email", ""))
@@ -823,6 +845,7 @@ def admin_qr():
 def admin_student_view():
     """Browse, vote and edit as the hidden TA account #00 (the admin login is kept)."""
     session["sid"] = TA_ID
+    session["email"] = TA_EMAIL
     return redirect(url_for("index"))
 
 
