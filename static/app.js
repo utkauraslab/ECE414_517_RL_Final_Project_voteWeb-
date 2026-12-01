@@ -95,20 +95,26 @@
     let st = null;          // {w, h, zoom, cx, cy}: natural size, zoom, crop centre in image px
     let dirty = false, timer = null;
 
+    const fitBtns = [...document.querySelectorAll('[data-fit]')];
+    // zoom 1 = the image fills the card; the smallest zoom shows the whole image (blank bars at the sides)
+    const minZoom = () => Math.min(OUT_W / st.w, OUT_H / st.h) / Math.max(OUT_W / st.w, OUT_H / st.h);
     const geom = () => {
       const W = frame.clientWidth, H = frame.clientHeight;
       const scale = Math.max(W / st.w, H / st.h) * st.zoom;
-      // keep the frame fully covered by the image
+      // keep the frame covered by the image; centre it along an axis where it is smaller than the frame
       const hw = W / (2 * scale), hh = H / (2 * scale);
-      st.cx = Math.min(Math.max(st.cx, hw), st.w - hw);
-      st.cy = Math.min(Math.max(st.cy, hh), st.h - hh);
+      st.cx = 2 * hw >= st.w ? st.w / 2 : Math.min(Math.max(st.cx, hw), st.w - hw);
+      st.cy = 2 * hh >= st.h ? st.h / 2 : Math.min(Math.max(st.cy, hh), st.h - hh);
       return { W, H, scale, x: W / 2 - st.cx * scale, y: H / 2 - st.cy * scale };
     };
+    const markFit = () => fitBtns.forEach(b => b.classList.toggle('on',
+      b.dataset.fit === 'whole' ? st.zoom <= minZoom() + 0.005 : Math.abs(st.zoom - 1) < 0.005));
     const layout = () => {
       if (!st) return;
       const g = geom();
       img.style.width = st.w * g.scale + 'px';
       img.style.transform = `translate(${g.x}px, ${g.y}px)`;
+      markFit();
     };
     const exportCrop = () => new Promise(resolve => {
       const g = geom(), k = OUT_W / g.W;
@@ -131,35 +137,77 @@
 
     const pmsg = document.getElementById('postermsg');
     const pmsgBase = pmsg ? pmsg.textContent : '';
-    posterInput.addEventListener('change', () => {
-      const f = posterInput.files[0];
-      try { coverOut.value = ''; } catch (e) { /* ignore */ }
-      st = null; dirty = false; clearTimeout(timer);
-      if (pmsg && !pmsg.classList.contains('bad')) pmsg.textContent = pmsgBase;
-      if (!f) return;
-      if (nameEl) nameEl.textContent = f.name;
-      if (drop) drop.classList.add('has-file');
-      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
-        // PDF: the server makes the card from the top of page 1
-        cropper.hidden = true;
-        if (current) current.hidden = true;
-        if (pmsg && !pmsg.classList.contains('bad')) pmsg.textContent = 'PDF ✓ Your card will show the top of page 1.';
-        return;
-      }
-      if (!f.type.startsWith('image/')) return;
-      const url = URL.createObjectURL(f);
+    const say = t => { if (pmsg && !pmsg.classList.contains('bad')) pmsg.textContent = t; };
+
+    // load an image (poster, PDF page 1, or the current poster) into the card cropper
+    const startCrop = url => new Promise(resolve => {
       img.onload = () => {
         const w = img.naturalWidth, h = img.naturalHeight;
         // tall posters: start at the top, where the title usually is
         st = { w, h, zoom: 1, cx: w / 2, cy: h / w > OUT_H / OUT_W ? 0 : h / 2 };
+        zoomEl.min = minZoom().toFixed(3);
         zoomEl.value = 1;
         cropper.hidden = false;
         if (current) current.hidden = true;
         layout();
         changed();
+        resolve(true);
       };
+      img.onerror = () => resolve(false);
       img.src = url;
     });
+
+    // render page 1 of a PDF in the browser (pdf.js, loaded only when needed)
+    const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+    const loadPdfJs = () => window.pdfjsLib ? Promise.resolve(window.pdfjsLib) : new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = PDFJS + 'pdf.min.js';
+      sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; res(window.pdfjsLib); };
+      sc.onerror = rej;
+      document.head.appendChild(sc);
+    });
+    const pdfPage1 = async file => {
+      const lib = await loadPdfJs();
+      const doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+      const page = await doc.getPage(1);
+      const v1 = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: Math.min(4, 2000 / Math.max(v1.width, v1.height)) });
+      const c = document.createElement('canvas');
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      return new Promise(r => c.toBlob(b => r(URL.createObjectURL(b)), 'image/png'));
+    };
+
+    posterInput.addEventListener('change', async () => {
+      const f = posterInput.files[0];
+      try { coverOut.value = ''; } catch (e) { /* ignore */ }
+      st = null; dirty = false; clearTimeout(timer);
+      say(pmsgBase);
+      if (!f) return;
+      if (nameEl) nameEl.textContent = f.name;
+      if (drop) drop.classList.add('has-file');
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+        cropper.hidden = true;
+        say('PDF ✓ Making a preview of page 1…');
+        try {
+          const url = await pdfPage1(f);
+          if (posterInput.files[0] !== f) return;   // another file was chosen meanwhile
+          await startCrop(url);
+          say('PDF ✓');
+        } catch (e) {
+          // pdf.js unavailable: the server makes the card from the top of page 1
+          say('PDF ✓ Your card will show the top of page 1.');
+        }
+        return;
+      }
+      if (f.type.startsWith('image/')) startCrop(URL.createObjectURL(f));
+    });
+
+    // edit page: adjust the card from the poster already uploaded
+    const adjust = document.getElementById('adjustcard');
+    if (adjust) adjust.addEventListener('click', () => startCrop(adjust.dataset.src));
 
     // drag to move (mouse + touch)
     let drag = null;
@@ -182,7 +230,8 @@
     frame.addEventListener('pointercancel', endDrag);
 
     // zoom (slider, or mouse wheel over the frame)
-    const setZoom = z => { st.zoom = Math.min(4, Math.max(1, z)); zoomEl.value = st.zoom; layout(); changed(); };
+    const setZoom = z => { st.zoom = Math.min(4, Math.max(minZoom(), z)); zoomEl.value = st.zoom; layout(); changed(); };
+    fitBtns.forEach(b => b.addEventListener('click', () => st && setZoom(b.dataset.fit === 'whole' ? 0 : 1)));
     zoomEl.addEventListener('input', () => st && setZoom(+zoomEl.value));
     frame.addEventListener('wheel', e => { if (!st) return; e.preventDefault(); setZoom(st.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); }, { passive: false });
     window.addEventListener('resize', layout);

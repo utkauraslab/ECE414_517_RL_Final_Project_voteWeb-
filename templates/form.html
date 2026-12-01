@@ -63,12 +63,22 @@
       {% if mode == 'edit' and s.poster %}
       <div class="crop-current" id="cropcurrent">
         <img src="{{ url_for('uploads', fname=s.cover) }}" alt="Current card picture">
-        <span class="hint">{% if s.poster|is_pdf %}Your card right now (your poster is a PDF). Upload a new poster to change it.{% else %}Your card right now. Upload a new poster to change it.{% endif %}</span>
+        <span class="crop-current-row">
+          <span class="hint">Your card right now.</span>
+          {% set adj = s.poster_preview if s.poster|is_pdf else s.poster %}
+          {% if adj and not adj.endswith('.svg') %}<button type="button" class="btn ghost small" id="adjustcard" data-src="{{ url_for('uploads', fname=adj) }}">Adjust card</button>{% endif %}
+        </span>
       </div>
       {% endif %}
       <input id="cover" type="file" name="cover" accept="image/*" hidden tabindex="-1">
       <div class="cropper" id="cropper" hidden>
-        <p class="crop-title">Your card on the main page</p>
+        <div class="crop-head">
+          <p class="crop-title">Your card on the main page</p>
+          <span class="fit-seg" role="group" aria-label="Card fit">
+            <button type="button" data-fit="fill">Fill card</button>
+            <button type="button" data-fit="whole">Whole poster</button>
+          </span>
+        </div>
         <div class="crop-frame" id="cropframe">
           <img id="cropimg" alt="Card preview" draggable="false">
           <span class="crop-tip">Drag to adjust</span>
@@ -78,7 +88,7 @@
           <input type="range" id="cropzoom" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
           <span aria-hidden="true">+</span>
         </div>
-        <small class="hint">Looks good? Nothing to do. Your full poster appears on your project page.</small>
+        <small class="hint">Drag or zoom to choose what shows. Looks good? Nothing to do. Your full poster is always on your project page.</small>
       </div>
     </div>
 

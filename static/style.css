@@ -496,3 +496,14 @@ body.tour-leaving .tour-card { opacity: 0; transform: translate(-50%, 8px) scale
 .ta-actions .btn.primary { width: auto; }
 .ta-actions form { margin: 0; }
 .pdf-open { display: block; width: fit-content; margin: 12px auto 0; }
+
+/* card cropper: fill / whole-poster switch, adjust button */
+.crop-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 8px; }
+.crop-head .crop-title { margin: 0; }
+.fit-seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+.fit-seg button { border: 0; background: none; font: inherit; font-size: 13px; font-weight: 650; color: var(--muted); padding: 5px 11px; border-radius: 8px; cursor: pointer; }
+.fit-seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
+.crop-frame { background: #fff; }
+.crop-current-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.crop-current-row .hint { margin: 0; }
+.btn.small { padding: 7px 14px; font-size: 14px; border-radius: 10px; }
