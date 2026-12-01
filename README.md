@@ -62,12 +62,12 @@ Uploads are limited to 95 MB per form submission because of Cloudflare's 100 MB 
   then see a results page with a podium reveal and a bar chart ranking every project by points (`/results`; the TA can preview it anytime).
 - One combined ranking for ECE 414 and ECE 517 together, with CSV export, plus how many students
   have used all 8 votes, partly voted, or not started.
-- Group sizes, **Rebalance groups**, moving a student to another group, deleting a student,
+- Group sizes, moving a student to another group (Students list), deleting a student,
   and login codes (for students who lost theirs).
 
 **Group balancing:** a student's preferred group is used while that group is below its fair share
 (`ceil(max(EXPECTED_STUDENTS, registered) / 4)`). Everyone else goes to the
-smallest group, with 414 and 517 students mixed evenly.
+smallest group, with 414 and 517 students mixed evenly. Students are never moved automatically after registering.
 
 ## Settings (environment variables)
 

@@ -239,25 +239,6 @@ def pick_group(con, course, pref):
     return random.choice(cands)
 
 
-def rebalance(con):
-    """Move students from the largest to the smallest group until sizes differ by <= 1.
-    Students who were randomly assigned are moved before those who chose their group."""
-    moved = 0
-    while True:
-        counts = group_counts(con)
-        big = max(counts, key=lambda n: counts[n]["total"])
-        small = min(counts, key=lambda n: counts[n]["total"])
-        if counts[big]["total"] - counts[small]["total"] <= 1:
-            break
-        row = con.execute(
-            "SELECT id FROM students WHERE group_no = ? AND hidden = 0 ORDER BY (group_pref = group_no), RANDOM() LIMIT 1",
-            (big,)).fetchone()
-        con.execute("UPDATE students SET group_no = ? WHERE id = ?", (small, row["id"]))
-        moved += 1
-    con.commit()
-    return moved
-
-
 # ---------------------------------------------------------------- uploads
 class UploadError(Exception):
     pass
@@ -776,14 +757,6 @@ def admin_move():
         db().execute("UPDATE students SET group_no = ? WHERE id = ?", (grp, sid))
         db().commit()
     return redirect(url_for("admin") + "#roster")
-
-
-@app.post("/admin/rebalance")
-@admin_required
-def admin_rebalance():
-    moved = rebalance(db())
-    flash(f"Rebalanced: moved {moved} student(s)." if moved else "Groups are already balanced.", "ok")
-    return redirect(url_for("admin") + "#groups")
 
 
 @app.post("/admin/delete")

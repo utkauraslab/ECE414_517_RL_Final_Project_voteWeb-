@@ -76,10 +76,7 @@
       <tr><td>Group {{ n }}</td><td><b>{{ c.total }}</b></td><td>{{ c['414'] }}</td><td>{{ c['517'] }}</td></tr>
       {% endfor %}
     </table>
-    <form method="post" action="{{ url_for('admin_rebalance') }}"
-          data-confirm="Move students so all groups differ by at most 1? Randomly-assigned students move first.">
-      <button class="btn ghost" type="submit">Rebalance groups</button>
-    </form>
+    <p class="hint">New students who chose Random are put in the smallest group automatically. Nobody is ever moved after registering; to move someone, change their group in the Students list below.</p>
   </section>
 
   <section class="panel" id="roster">
